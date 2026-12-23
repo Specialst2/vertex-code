@@ -15,6 +15,9 @@ const env = process.env;
 const labs = env.GITHUB_EVENT_NAME === "push";
 const branch = labs ? "labs" : "main";
 const channel = labs ? "labs" : "stable";
+const platform = labs ? env.VERTEX_RELEASE_PLATFORM : "both";
+if (labs && platform !== "windows" && platform !== "mac")
+  throw Error("Choose a Labs release platform");
 if (
   env.GITHUB_REPOSITORY !== repository ||
   env.GITHUB_REF !== "refs/heads/" + branch ||
@@ -27,7 +30,8 @@ const settings = updateSettings(channel);
 const base = JSON.parse(readFileSync("apps/desktop/package.json", "utf8")).version;
 const build = labs ? `1.${env.GITHUB_RUN_NUMBER}` : env.STABLE_VERSION;
 const version = labs ? `${base}-labs.${build}` : build;
-const tag = labs ? "labs-" + build : "v" + version;
+// Windows clients derive the tag locally. Sparkle follows the signed enclosure URL.
+const tag = labs ? "labs-" + build + (platform === "mac" ? "-mac" : "") : "v" + version;
 const zip = `${product.slug}-${version}-mac-arm64.zip`;
 const feed = channel + ".xml";
 const windowsFeed = channel + "-win-x64.json";
@@ -74,7 +78,6 @@ function verifyFeed(xml) {
   return xml.match(/<sparkle:version>([^<]+)<\/sparkle:version>/)?.[1];
 }
 
-const endpoint = `repos/${repository}/contents/${feed}`;
 function currentFeed() {
   const head = run(
     "gh",
@@ -92,8 +95,17 @@ function currentFeed() {
     "--jq",
     ".object.sha",
   );
-  const file = JSON.parse(run("gh", "api", endpoint + "?ref=" + parent));
-  const current = verifyFeed(Buffer.from(file.content, "base64").toString("utf8"));
+  const endpoint = `repos/${repository}/contents`;
+  const windows = platform === "windows";
+  if (windows) {
+    // Bootstrap only when the pinned tree actually lacks a Windows feed.
+    const files = JSON.parse(run("gh", "api", endpoint + "?ref=" + parent));
+    if (!files.some((file) => file.name === windowsFeed)) return parent;
+  }
+  const path = windows ? windowsFeed : feed;
+  const file = JSON.parse(run("gh", "api", `${endpoint}/${path}?ref=${parent}`));
+  const content = Buffer.from(file.content, "base64").toString("utf8");
+  const current = windows ? verifyWindowsFeed(content, channel).build : verifyFeed(content);
   if (current) requireNewer(current);
   return parent;
 }
@@ -108,16 +120,12 @@ function gitData(method, path, body) {
   );
 }
 
-// Advance both signed feeds in one non-forced commit. If the other channel won
-// the race, the non-fast-forward update is refused instead of losing its files.
-function advanceFeeds(parent, title, xml, windows) {
+// Base each non-forced update on the latest tree, preserving all unrelated feeds.
+function advanceFeeds(parent, title, feeds) {
   const base = JSON.parse(run("gh", "api", "repos/" + repository + "/git/commits/" + parent));
   const tree = gitData("POST", "trees", {
     base_tree: base.tree.sha,
-    tree: [
-      [feed, xml],
-      [windowsFeed, windows],
-    ].map(([path, content]) => ({
+    tree: Object.entries(feeds).map(([path, content]) => ({
       path,
       content,
       mode: "100644",
@@ -170,12 +178,13 @@ switch (process.argv[2]) {
     const seed = env.VERTEX_UPDATE_KEY;
     delete env.VERTEX_UPDATE_KEY;
     const signer = makeSigner(key, seed);
-    const archive = readFileSync(zip);
-    const signature = signer.signature(archive);
-    if (!verify(null, archive, { key, format: "jwk" }, signature))
-      throw Error("Wrong archive signing key");
-    const url = `https://github.com/${repository}/releases/download/${tag}/${zip}`;
-    const xml = `<?xml version="1.0" encoding="utf-8"?>
+    if (platform !== "windows") {
+      const archive = readFileSync(zip);
+      const signature = signer.signature(archive);
+      if (!verify(null, archive, { key, format: "jwk" }, signature))
+        throw Error("Wrong archive signing key");
+      const url = `https://github.com/${repository}/releases/download/${tag}/${zip}`;
+      const xml = `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
     <title>${product.name}</title>
@@ -189,8 +198,11 @@ switch (process.argv[2]) {
     </item>
   </channel>
 </rss>`;
-    const signed = signer.feed(xml);
-    if (verifyFeed(signed) !== build) throw Error("Unexpected signed version");
+      const signed = signer.feed(xml);
+      if (verifyFeed(signed) !== build) throw Error("Unexpected signed version");
+      writeFileSync(feed, signed);
+    }
+    if (platform === "mac") break;
     const message = installerInfo();
     const windows = JSON.stringify({
       message,
@@ -199,27 +211,39 @@ switch (process.argv[2]) {
     if (verifyWindowsFeed(windows, channel).build !== build)
       throw Error("Unexpected Windows build");
     writeFileSync(windowsFeed, windows);
-    writeFileSync(feed, signed);
     break;
   }
   case "publish": {
     const sha = currentFeed();
-    const xml = readFileSync(feed, "utf8");
-    if (verifyFeed(xml) !== build) throw Error("Unexpected signed version");
-    const windows = readFileSync(windowsFeed, "utf8");
-    if (
-      verifyWindowsFeed(windows, channel).build !== build ||
-      JSON.parse(windows).message !== installerInfo()
-    )
-      throw Error("Unexpected Windows installer");
-    const title = `${product.name} ${version}`;
+    const feeds = {};
+    const assets = [];
+    if (platform !== "windows") {
+      feeds[feed] = readFileSync(feed, "utf8");
+      if (verifyFeed(feeds[feed]) !== build) throw Error("Unexpected signed version");
+      assets.push(zip);
+    }
+    if (platform !== "mac") {
+      feeds[windowsFeed] = readFileSync(windowsFeed, "utf8");
+      if (
+        verifyWindowsFeed(feeds[windowsFeed], channel).build !== build ||
+        JSON.parse(feeds[windowsFeed]).message !== installerInfo()
+      )
+        throw Error("Unexpected Windows installer");
+      assets.push(installer);
+    }
+    const suffix = labs ? (platform === "windows" ? " (Windows)" : " (macOS)") : "";
+    const title = `${product.name} ${version}${suffix}`;
+    const notes = {
+      windows: `x64 Windows from ${env.GITHUB_SHA}. Windows uses signed update metadata without Authenticode.`,
+      mac: `Apple Silicon macOS from ${env.GITHUB_SHA}. macOS is ad-hoc signed without notarization.`,
+      both: `Apple Silicon macOS and x64 Windows from ${env.GITHUB_SHA}. macOS is ad-hoc signed without notarization. Windows uses signed update metadata without Authenticode.`,
+    };
     run(
       "gh",
       "release",
       "create",
       tag,
-      zip,
-      installer,
+      ...assets,
       "--repo",
       repository,
       "--target",
@@ -227,10 +251,18 @@ switch (process.argv[2]) {
       "--title",
       title,
       "--notes",
-      `Apple Silicon macOS and x64 Windows from ${env.GITHUB_SHA}. macOS is ad-hoc signed without notarization. Windows uses signed update metadata without Authenticode.`,
+      notes[platform],
       ...(labs ? ["--prerelease", "--latest=false"] : ["--latest"]),
     );
-    advanceFeeds(sha, title, xml, windows);
+    // Another platform can finish during upload or between our read and write.
+    const parent = labs ? currentFeed() : sha;
+    try {
+      advanceFeeds(parent, title, feeds);
+    } catch (error) {
+      const latest = currentFeed();
+      if (latest === parent) throw error;
+      advanceFeeds(latest, title, feeds);
+    }
     console.log("Published", title);
     break;
   }

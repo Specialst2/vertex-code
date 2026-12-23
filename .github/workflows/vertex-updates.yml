@@ -18,55 +18,62 @@ env:
   STABLE_VERSION: ${{ inputs.version }}
 
 jobs:
-  build:
-    if: >-
+  check:
+    if: &allowed >-
       github.repository == 'Specialst2/vertex-code' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/labs') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    # Supersede older Labs builds without interrupting a release upload.
-    strategy:
-      fail-fast: false
-      matrix:
-        task: [check, package, windows]
     concurrency:
-      group: vertex-${{ matrix.task }}-${{ github.event_name }}
+      group: vertex-check-${{ github.event_name }}
       cancel-in-progress: ${{ github.event_name == 'push' }}
-    # Try another Apple Silicon image for Labs. Keep macOS 15 for retries and stable releases.
-    runs-on: >-
-      ${{ matrix.task == 'package' && github.event_name == 'push' && github.run_attempt == '1' && 'macos-26' ||
-          matrix.task == 'package' && 'macos-15' ||
-          matrix.task == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.14.0
           package-manager-cache: false
-      - run: node scripts/vertex-release.mjs prepare
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm install --frozen-lockfile
-      - if: matrix.task == 'check'
-        run: npm run check
-      - name: Test update channels and policy
-        if: matrix.task != 'package'
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &install
+        run: pnpm install --frozen-lockfile
+      - run: npm run check
+      - &test-updates
+        name: Test update channels and policy
         run: npm test -- src/updates/ src/app/DesktopEnvironment.test.ts src/app/DesktopUserData.test.ts
         working-directory: apps/desktop
-      - if: matrix.task == 'windows'
-        run: npm test -- src/orchestration-v2/Adapters/VertexStudio.test.ts
+
+  windows:
+    if: *allowed
+    concurrency:
+      group: vertex-windows-${{ github.event_name }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      VERTEX_RELEASE_PLATFORM: windows
+    steps:
+      - *checkout
+      - *node
+      - &prepare
+        run: node scripts/vertex-release.mjs prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - *pnpm
+      - *install
+      - *test-updates
+      - run: npm test -- src/orchestration-v2/Adapters/VertexStudio.test.ts
         working-directory: apps/server
-      - if: matrix.task == 'check'
-        run: node --test scripts/vertex-windows.test.mjs
-      - if: matrix.task == 'windows'
-        run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
+      - run: node --test scripts/vertex-windows.test.mjs
+      - run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
         env:
           NODE_OPTIONS: --max-old-space-size=5120
-      - if: matrix.task == 'windows'
-        name: Check the hidden Windows desktop and server
+      - name: Check the hidden Windows desktop and server
         shell: pwsh
         run: |
           $dir = if ($env:GITHUB_EVENT_NAME -eq 'push') { 'release/labs' } else { 'release' }
@@ -75,23 +82,35 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item -Path "$dir/vertex-*-win-x64.exe" -Destination .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.task == 'windows'
         with:
           name: vertex-windows
           path: vertex-*-win-x64.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
-      - if: matrix.task == 'package'
-        run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
+
+  mac:
+    if: *allowed
+    concurrency:
+      group: vertex-package-${{ github.event_name }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
+    runs-on: ${{ github.event_name == 'push' && github.run_attempt == '1' && 'macos-26' || 'macos-15' }}
+    timeout-minutes: 90
+    env:
+      VERTEX_RELEASE_PLATFORM: mac
+    steps:
+      - *checkout
+      - *node
+      - *prepare
+      - *pnpm
+      - *install
+      - run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
         env:
           # Build the macOS 26 speech helper with the matching SDK.
           DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
           NODE_OPTIONS: --max-old-space-size=5120
-      - if: matrix.task == 'package'
-        run: node scripts/vertex-release.mjs archive
+      - run: node scripts/vertex-release.mjs archive
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.task == 'package'
         with:
           name: vertex-mac
           path: vertex-*-mac-arm64.zip
@@ -99,27 +118,25 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  publish:
-    needs: build
-    # Both signed channel pairs share the updates branch.
-    concurrency: vertex-publish
+  publish-windows:
+    if: github.event_name == 'push'
+    needs: [check, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write
-    environment: ${{ github.event_name == 'push' && 'labs' || 'stable' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.14.0
-          package-manager-cache: false
+    environment: labs
+    env:
+      VERTEX_RELEASE_PLATFORM: windows
+    steps: &publish-steps
+      - *checkout
+      - *node
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.VERTEX_RELEASE_PLATFORM != 'windows'
         with:
           name: vertex-mac
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.VERTEX_RELEASE_PLATFORM != 'mac'
         with:
           name: vertex-windows
       - run: node scripts/vertex-release.mjs sign
@@ -128,3 +145,26 @@ jobs:
       - run: node scripts/vertex-release.mjs publish
         env:
           GH_TOKEN: ${{ github.token }}
+
+  publish-mac:
+    if: github.event_name == 'push'
+    needs: [check, mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    environment: labs
+    env:
+      VERTEX_RELEASE_PLATFORM: mac
+    steps: *publish-steps
+
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [check, windows, mac]
+    concurrency: vertex-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    environment: stable
+    steps: *publish-steps
