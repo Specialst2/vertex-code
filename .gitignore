@@ -1,0 +1,36 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+src-tauri/gen/
+*.tsbuildinfo
+.vite/
+coverage/
+*.log
+
+# Local-only data and configuration
+.env
+.env.*
+!.env.example
+.codex/
+.vertex/
+*.sqlite*
+*.db
+*.db-*
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+auth.json
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+src-tauri/resources/THIRD_PARTY_NOTICES.txt
+
+# Local Roblox places and Studio lock files
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock

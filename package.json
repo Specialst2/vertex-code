@@ -1,0 +1,43 @@
+{
+  "name": "vertex-code",
+  "version": "0.7.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Spec Builds",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "dev:web": "vite",
+    "build": "tsc --noEmit && vite build",
+    "desktop:build": "tauri build",
+    "check": "tsc --noEmit && node --experimental-strip-types --test scripts/models.test.mjs && cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "smoke": "cargo test --locked --manifest-path src-tauri/Cargo.toml live_codex -- --ignored --nocapture",
+    "tauri": "tauri"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@phosphor-icons/react": "^2.1.10",
+    "@tauri-apps/api": "^2.10.0",
+    "lowlight": "^3.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

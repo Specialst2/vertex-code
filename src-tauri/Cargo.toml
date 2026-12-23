@@ -1,0 +1,25 @@
+[package]
+name = "vertex-code"
+version = "0.7.0"
+description = "Local development workspace by Spec Builds"
+authors = ["Spec Builds"]
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.23"
+tauri = { version = "2", features = [] }
+rfd = "0.17"
+open = "5"
+dirs = "7"
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = {version="1", features= ["float_roundtrip"] }
+tokio = { version = "1", features = ["io-util", "macros", "process", "sync", "time", "rt-multi-thread"] }
+
+[dev-dependencies]
+tempfile = "3"

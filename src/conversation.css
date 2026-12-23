@@ -1,0 +1,681 @@
+.reading {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.chat-find {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  width: min(360px, 100% - 32px);
+  flex: none;
+  gap: 2px;
+  margin: 4px 16px 6px;
+  padding: 3px 4px 3px 11px;
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--muted);
+}
+.chat-find:focus-within {
+  border-color: var(--edge);
+}
+.chat-find input {
+  min-width: 0;
+  flex: 1;
+  margin-inline: 6px;
+  color: var(--fg);
+}
+.chat-find small {
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+::highlight(chat-match) {
+  color: var(--canvas);
+  background-color: var(--accent);
+}
+.chat-match {
+  background-color: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: scroll;
+  overflow-x: hidden;
+  padding-left: 8px;
+  overscroll-behavior: contain;
+}
+.reading:not(:has(.chat-find))::after {
+  content: '';
+  position: absolute;
+  inset: 0 9px auto 0;
+  height: 18px;
+  pointer-events: none;
+  background: linear-gradient(var(--canvas), transparent);
+}
+.scroll:focus-visible {
+  outline-offset: -2px;
+  outline-color: var(--edge);
+}
+.messages {
+  /* The scroller reserves 8px per side. Align its contents to the dock. */
+  width: min(var(--reading), 100% - 2 * var(--gutter) + 16px);
+  padding: 32px 0 10px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.entry + .entry {
+  margin-top: 14px;
+}
+.entry + .entry.user {
+  margin-top: 35px;
+}
+.entry.user + .entry {
+  margin-top: 24px;
+}
+.entry.tool + .entry.tool {
+  margin-top: 3px;
+}
+.question {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.question > div {
+  background: var(--layer);
+  padding: 10px 15px;
+  border-radius: 16px;
+  white-space: pre-wrap;
+  max-width: min(88%, 604px);
+}
+.speaker {
+  font-size: 13px;
+  letter-spacing: -0.022em;
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.reply {
+  position: relative;
+}
+.reply > .copy {
+  position: absolute;
+  top: -3px;
+  right: -40px;
+}
+:is(.reply, .question) > .copy {
+  opacity: 0;
+}
+:is(.reply, .question):hover > .copy,
+.reply > .copy:focus-visible,
+.question > .copy:focus-visible {
+  opacity: 1;
+}
+.copy {
+  color: var(--muted);
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+}
+.copy svg {
+  width: 15px;
+}
+.markdown > * + * {
+  margin-top: 12px;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 595;
+  letter-spacing: -0.027em;
+  line-height: 1.35;
+  color: var(--fg);
+  text-wrap: balance;
+}
+.markdown h1 {
+  font-size: 22px;
+}
+.markdown h2 {
+  font-size: 19px;
+}
+.markdown h3 {
+  font-size: 16px;
+}
+.markdown :is(h1, h2, h3):not(:first-child) {
+  margin-top: 21px;
+}
+.markdown strong {
+  font-weight: 620;
+  color: var(--fg);
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 1.5em;
+  list-style: disc;
+}
+.markdown ol {
+  list-style: decimal;
+}
+.markdown li + li,
+.markdown li > p + * {
+  margin-top: 5px;
+}
+.markdown li::marker {
+  color: var(--muted);
+}
+.markdown .task-list-item {
+  list-style: none;
+}
+.task-list-item input {
+  margin-left: -1.3em;
+  margin-right: 0.45em;
+  accent-color: var(--accent);
+}
+.markdown blockquote {
+  border-left: 3px solid var(--edge);
+  padding-left: 14px;
+  color: var(--sub);
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--edge);
+  margin: 22px 0;
+}
+.markdown :not(pre) > code {
+  padding: 0.12em 0.32em;
+  border-radius: 4px;
+  background: var(--selected);
+  font-size: 0.87em;
+  color: var(--fg);
+}
+.markdown .link {
+  display: inline;
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+.link > svg,
+.link > .copy {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.link > .copy {
+  margin-left: 0;
+}
+.table-wrap {
+  overflow: auto;
+}
+.markdown table {
+  font-size: 14px;
+  text-align: left;
+  width: 100%;
+}
+.markdown th,
+.markdown td {
+  border-bottom: 1px solid var(--edge);
+  padding: 8px 12px;
+  min-width: 90px;
+  vertical-align: top;
+}
+.markdown th {
+  font-weight: 570;
+}
+.code-block,
+.execution,
+.changes {
+  background: var(--well);
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.code-head,
+.change-title,
+.tool summary,
+.diff summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.code-head {
+  background: var(--layer);
+  padding: 5px 9px 5px 14px;
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 500;
+  gap: 10px;
+}
+.code-head .copy {
+  margin-left: auto;
+}
+pre {
+  font-size: 13px;
+  line-height: 1.64;
+  letter-spacing: -0.012em;
+  tab-size: 2;
+  overflow: auto;
+  max-width: 100%;
+}
+pre:focus-visible {
+  outline-offset: -2px;
+}
+.code-block pre {
+  padding: 14px 16px;
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--muted);
+}
+.hljs-keyword,
+.hljs-literal,
+.hljs-selector-tag,
+.hljs-doctag {
+  color: var(--code-violet);
+}
+.hljs-number,
+.hljs-attr,
+.hljs-variable,
+.hljs-symbol,
+.hljs-params {
+  color: var(--code-peach);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-template-variable {
+  color: var(--code-green);
+}
+.hljs-title,
+.hljs-type,
+.hljs-built_in,
+.hljs-name,
+.hljs-function .hljs-title,
+.hljs-attribute {
+  color: var(--code-blue);
+}
+.hljs-deletion {
+  color: var(--negative);
+}
+.caret {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.13s;
+}
+details[open] > summary .caret {
+  transform: rotate(90deg);
+}
+.tool > summary {
+  min-height: 28px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 0;
+}
+.tool > summary:hover,
+.tool[open] summary {
+  color: var(--body);
+}
+.tool > summary span:not(.subject) {
+  white-space: nowrap;
+}
+.tool .subject {
+  color: var(--sub);
+}
+.execution {
+  margin-top: 6px;
+  margin-bottom: 9px;
+}
+.execution pre {
+  padding: 12px 16px;
+  max-height: 265px;
+  color: var(--sub);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+.execution code {
+  color: var(--fg);
+}
+.cwd {
+  font-size: 12px;
+  padding: 10px 16px 0;
+  color: var(--muted);
+}
+.tool[open] .execution,
+.diff[open] .patch {
+  animation: fade 0.14s ease-out;
+}
+.change-title {
+  margin-bottom: 7px;
+}
+.diff summary {
+  padding: 9px 12px;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.diff + .diff {
+  border-top: 1px solid var(--line);
+}
+.diff summary:hover,
+.diff[open] > summary {
+  background: var(--hover);
+}
+.diff summary small {
+  white-space: nowrap;
+  margin-left: auto;
+}
+.diff .file-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.diff p {
+  padding: 12px;
+  font-size: 13px;
+}
+.patch {
+  padding: 6px 0;
+  max-height: min(50vh, 400px);
+  font-size: 12.5px;
+}
+.patch span {
+  display: block;
+  min-height: 1.64em;
+  padding: 0 12px;
+}
+.patch code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+.added,
+.patch .add {
+  color: var(--code-green);
+}
+.removed,
+.patch .remove {
+  color: var(--negative);
+}
+.patch .add {
+  background: rgb(64 180 116/0.102);
+}
+.patch .remove {
+  background: rgb(220 82 82/0.094);
+}
+.patch .hunk {
+  color: var(--muted);
+}
+.request {
+  background: var(--input);
+  border-radius: 17px;
+  border: 1px solid var(--edge);
+  padding: 14px 16px;
+  animation: arrive 0.13s ease-out;
+  outline: none;
+}
+.request:focus-visible {
+  border-color: var(--warning);
+}
+.request h3,
+.request-actions,
+.plain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.request h3 > svg {
+  color: var(--warning);
+}
+.request-detail {
+  overflow: auto;
+  max-height: min(42vh, 380px);
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.request-detail > * {
+  margin-top: 12px;
+}
+.request-detail pre:not(.patch) {
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  color: var(--body);
+}
+.request-detail .changes {
+  border: 0;
+  border-radius: 8px;
+}
+.request-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.request-actions .plain {
+  margin-right: auto;
+  padding-inline: 5px;
+}
+.working,
+.turn-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+.messages .working:not(:empty) {
+  margin-top: 17px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.meter {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 15px;
+}
+.meter i {
+  width: 2px;
+  height: 8px;
+  background: var(--accent);
+  border-radius: 5px;
+  animation: meter 1.1s ease-in-out infinite;
+}
+.meter i:nth-child(2) {
+  animation-delay: -0.85s;
+  height: 13px;
+}
+.meter i:nth-child(3) {
+  animation-delay: -0.68s;
+}
+.pulse {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin: 0 4px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: pulse 1s infinite;
+}
+@keyframes meter {
+  50% {
+    transform: scaleY(0.38);
+    opacity: 0.6;
+  }
+}
+.to-bottom.secondary {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--popup);
+  border: 1px solid var(--edge);
+  box-shadow: var(--overlay);
+}
+@container (width<860px) {
+  .reply > .copy {
+    position: static;
+    margin-top: 5px;
+    opacity: 1;
+  }
+  .entry + .entry {
+    margin-top: 10px;
+  }
+}
+
+.image-strip,
+.image-viewer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+.image-frame {
+  position: relative;
+}
+.image-open {
+  display: block;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: zoom-in;
+  background: var(--well);
+}
+.image-open img {
+  width: 94px;
+  height: 68px;
+  object-fit: cover;
+}
+.tool .image-open img {
+  width: min(316px, 50vw);
+  height: 172px;
+  object-fit: contain;
+}
+.composer .image-strip {
+  padding: 6px 6px 0;
+}
+.composer .image-open img {
+  width: 72px;
+  height: 52px;
+}
+.image-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+  display: grid;
+  place-items: center;
+  background: var(--popup);
+  border: 1px solid var(--edge);
+}
+.image-remove:hover {
+  color: var(--negative);
+}
+.modal:has(.image-viewer) {
+  width: min(1200px, 96vw);
+}
+.image-viewer figure {
+  flex: 1 1 310px;
+  min-width: 0;
+}
+.image-viewer img {
+  width: 100%;
+  max-height: 68vh;
+  object-fit: contain;
+}
+.image-viewer figcaption {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.measurements {
+  font-size: 12px;
+  color: var(--sub);
+  margin: 4px 0 9px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.measurements summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--muted);
+}
+.measurements summary:hover {
+  color: var(--fg);
+}
+.measurements section {
+  border-left: 1px solid var(--edge);
+  padding-left: 12px;
+  margin: 8px 0;
+}
+.measurements strong {
+  color: var(--body);
+  font-weight: 500;
+}
+
+.progress-list {
+  font-size: 13.5px;
+  line-height: 1.55;
+  padding: 1px 0;
+}
+.progress-list li {
+  display: flex;
+  gap: 10px;
+  color: var(--sub);
+  padding: 3px 0;
+  align-items: flex-start;
+}
+.progress-list li svg {
+  flex: none;
+  margin-top: 2px;
+}
+.progress-list li[data-state='completed'] svg {
+  color: var(--accent);
+}
+.progress-list li[data-state='inProgress'] {
+  font-weight: 540;
+  color: var(--fg);
+}
+.progress-list li[data-state='pending'] {
+  color: var(--muted);
+}
+.progress-list li[data-issue='true'] svg,
+.progress-list li small {
+  color: var(--warning);
+}
+.progress-list li small {
+  font-size: 12px;
+  white-space: nowrap;
+  padding-top: 1px;
+}
+.progress-detail > summary {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--muted);
+  width: fit-content;
+  padding: 5px 0 4px 2px;
+  font-size: 12px;
+}
+.progress-detail > summary:hover {
+  color: var(--fg);
+}
+.progress-detail[open] > .game-context {
+  margin: 4px 0 6px 22px;
+}
+.progress-detail > p {
+  font-size: 12px;
+  color: var(--muted);
+}
