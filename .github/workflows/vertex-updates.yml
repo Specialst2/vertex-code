@@ -31,7 +31,7 @@ jobs:
     concurrency:
       group: vertex-${{ matrix.task }}-${{ github.event_name }}
       cancel-in-progress: ${{ github.event_name == 'push' }}
-    runs-on: ${{ matrix.task == 'package' && 'macos-26' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.task == 'package' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +55,8 @@ jobs:
       - if: matrix.task == 'package'
         run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
         env:
+          # Build the macOS 26 speech helper with the matching SDK.
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
           NODE_OPTIONS: --max-old-space-size=5120
       - if: matrix.task == 'package'
         run: node scripts/vertex-release.mjs archive
@@ -70,7 +72,7 @@ jobs:
   publish:
     needs: build
     concurrency: vertex-publish-${{ github.event_name }}
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 15
     permissions:
       contents: write
