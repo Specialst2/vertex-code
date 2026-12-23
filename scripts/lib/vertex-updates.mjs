@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { createHash, createPrivateKey, generateKeyPairSync, sign } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const repository = "Specialst2/vertex-code";
@@ -24,7 +24,52 @@ export function updateSettings(channel) {
   };
 }
 
-// Both the app and the isolated signing job use exactly this release.
+export function makeSigner(publicKey, seed) {
+  if (!seed || Buffer.from(seed, "base64").length !== 32) throw Error("Invalid update signing key");
+  const privateKey = createPrivateKey({
+    key: { ...publicKey, d: Buffer.from(seed, "base64").toString("base64url") },
+    format: "jwk",
+  });
+  const signature = (bytes) => sign(null, bytes, privateKey);
+  return {
+    signature,
+    // Sparkle signs the exact UTF-8 bytes before its trailing signature comment.
+    feed(xml) {
+      const bytes = Buffer.from(xml);
+      return (
+        xml +
+        `<!-- sparkle-signatures:\nedSignature: ${signature(bytes).toString("base64")}\nlength: ${bytes.length}\n-->\n`
+      );
+    },
+  };
+}
+
+// Test the Linux signer's output with the official macOS verifier on every package.
+// This disposable pair is unrelated to either of the real channel keys.
+export function checkSparkleCompatibility(directory) {
+  const pair = generateKeyPairSync("ed25519");
+  const key = pair.publicKey.export({ format: "jwk" });
+  const secret = pair.privateKey.export({ format: "jwk" });
+  const seed = Buffer.from(secret.d, "base64url").toString("base64");
+  const signer = makeSigner(key, seed);
+  const verify = (...args) =>
+    execFileSync(join(directory, "bin/sign_update"), ["--verify", "--ed-key-file", "-", ...args], {
+      input: seed + "\n",
+    });
+  const file = join(directory, "sample.zip");
+  writeFileSync(file, "Vertex compatibility test");
+  verify(file, signer.signature(readFileSync(file)).toString("base64"));
+  const feed = join(directory, "sample.xml");
+  writeFileSync(
+    feed,
+    signer.feed(
+      '<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Vertex – test</title></channel></rss>',
+    ),
+  );
+  verify(feed);
+}
+
+// The app and signing compatibility check use exactly this release.
 export function unpackSparkle(directory) {
   const version = "2.11.1";
   const archive = process.env.VERTEX_SPARKLE_ARCHIVE || join(directory, "Sparkle.tar.xz");

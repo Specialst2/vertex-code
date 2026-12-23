@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve, dirname, basename } from "node:path";
 import { vertexProduct } from "../packages/shared/src/vertexProduct.ts";
-import { unpackSparkle, updateSettings } from "./lib/vertex-updates.mjs";
+import { checkSparkleCompatibility, unpackSparkle, updateSettings } from "./lib/vertex-updates.mjs";
 import { selectCliRuntimeExternalDependencies } from "./lib/cli-external-packages.ts";
 import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
 
@@ -73,6 +73,7 @@ function add(name, from, parent, optional = false) {
 }
 try {
   const sparkle = unpackSparkle(join(stage, "sparkle"));
+  checkSparkleCompatibility(sparkle);
   for (const name of Object.keys(selectDesktopRuntimeExternalDependencies(desktop.dependencies)))
     add(name, "apps/desktop", modules);
   for (const name of Object.keys(

@@ -1,10 +1,10 @@
 // The signing job never installs dependencies or runs the downloaded app.
 import { execFileSync } from "node:child_process";
 import { verify } from "node:crypto";
-import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { vertexProduct } from "../packages/shared/src/vertexProduct.ts";
-import { repository, unpackSparkle, updateSettings } from "./lib/vertex-updates.mjs";
+import { makeSigner, repository, updateSettings } from "./lib/vertex-updates.mjs";
 
 const env = process.env;
 const labs = env.GITHUB_EVENT_NAME === "push";
@@ -41,15 +41,16 @@ function requireNewer(previous) {
 }
 if (!labs) requireNewer(base);
 
+const key = {
+  kty: "OKP",
+  crv: "Ed25519",
+  x: Buffer.from(settings.SUPublicEDKey, "base64").toString("base64url"),
+};
+
 function verifyFeed(xml) {
   const data = Buffer.from(xml);
   const match =
     /<!-- sparkle-signatures:\nedSignature: ([a-zA-Z0-9+/=]+)\nlength: (\d+)\n-->\s*$/.exec(xml);
-  const key = {
-    kty: "OKP",
-    crv: "Ed25519",
-    x: Buffer.from(settings.SUPublicEDKey, "base64").toString("base64url"),
-  };
   if (
     !match ||
     Number(match[2]) !== data.indexOf("<!-- sparkle-signatures:") ||
@@ -107,20 +108,15 @@ switch (process.argv[2]) {
     break;
   }
   case "sign": {
-    const privateKey = env.VERTEX_UPDATE_KEY;
+    const seed = env.VERTEX_UPDATE_KEY;
     delete env.VERTEX_UPDATE_KEY;
-    if (!privateKey) throw Error("Missing update signing key");
-    const sparkle = unpackSparkle(join(env.RUNNER_TEMP, "sparkle"));
-    const sign = (file) =>
-      execFileSync(join(sparkle, "bin/sign_update"), ["--ed-key-file", "-", "-p", file], {
-        input: privateKey + "\n",
-        encoding: "utf8",
-      }).trim();
-    const signature = sign(zip);
+    const signer = makeSigner(key, seed);
+    const archive = readFileSync(zip);
+    const signature = signer.signature(archive);
+    if (!verify(null, archive, { key, format: "jwk" }, signature))
+      throw Error("Wrong archive signing key");
     const url = `https://github.com/${repository}/releases/download/${tag}/${zip}`;
-    writeFileSync(
-      feed,
-      `<?xml version="1.0" encoding="utf-8"?>
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
     <title>${product.name}</title>
@@ -130,14 +126,13 @@ switch (process.argv[2]) {
       <sparkle:version>${build}</sparkle:version>
       <sparkle:shortVersionString>${version}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="${url}" length="${statSync(zip).size}" type="application/octet-stream" sparkle:edSignature="${signature}"/>
+      <enclosure url="${url}" length="${archive.length}" type="application/octet-stream" sparkle:edSignature="${signature.toString("base64")}"/>
     </item>
   </channel>
-</rss>
-`,
-    );
-    sign(feed);
-    if (verifyFeed(readFileSync(feed, "utf8")) !== build) throw Error("Unexpected signed version");
+</rss>`;
+    const signed = signer.feed(xml);
+    if (verifyFeed(signed) !== build) throw Error("Unexpected signed version");
+    writeFileSync(feed, signed);
     break;
   }
   case "publish": {
