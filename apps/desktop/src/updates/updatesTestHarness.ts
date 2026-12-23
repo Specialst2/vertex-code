@@ -19,6 +19,7 @@ import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
+import { VertexUpdater } from "./VertexUpdater.ts";
 
 export const flushCallbacks = Effect.yieldNow;
 
@@ -39,6 +40,7 @@ export interface UpdatesHarnessOptions {
   readonly backendInstances?: ReadonlyArray<DesktopBackendPool.DesktopBackendInstance>;
   readonly env?: Record<string, string | undefined>;
   readonly platform?: NodeJS.Platform;
+  readonly startVertexUpdater?: (path: string) => Promise<() => void>;
   readonly packageType?: string | undefined;
   readonly extractedAppImage?: boolean;
   readonly installRecord?: string | undefined;
@@ -324,6 +326,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   });
 
   const layer = DesktopUpdates.layer.pipe(
+    Layer.provide(Layer.succeed(VertexUpdater, options.startVertexUpdater ?? null)),
     Layer.provide(Layer.succeed(HostProcess.UserId, 1000)),
     Layer.provide(layerFileSystem),
     Layer.provide(DesktopUpdatePolicy.layerTest(options.policy)),

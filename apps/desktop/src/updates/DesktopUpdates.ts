@@ -45,6 +45,7 @@ import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
+import { VertexUpdater } from "./VertexUpdater.ts";
 import {
   normalizeDesktopUpdateReleaseNotes,
   releaseNotesOfOfferedVersion,
@@ -429,8 +430,12 @@ export const make = Effect.gen(function* () {
   const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
   // Any user can set the mock flag, so it never replaces an administrator's update source.
   const mockUpdates = config.mockUpdates && policy.message === null;
+  const startVertexUpdater = yield* VertexUpdater;
   const packagedMac =
-    environment.platform === "darwin" && environment.isPackaged && !environment.isDevelopment;
+    startVertexUpdater !== null &&
+    environment.platform === "darwin" &&
+    environment.isPackaged &&
+    !environment.isDevelopment;
   let checkNative: (() => void) | undefined;
 
   const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
@@ -528,7 +533,7 @@ export const make = Effect.gen(function* () {
   const resolveDisabledReason = Effect.sync(() => {
     if (packagedMac) {
       if (checkNative) return Option.none<string>();
-      if (config.disableVertexUpdates)
+      if (config.disableAutoUpdate)
         return Option.some("Automatic updates are disabled by T3CODE_DISABLE_AUTO_UPDATE.");
       return Option.some(policy.message ?? "The native updater is unavailable in this build.");
     }
@@ -541,7 +546,7 @@ export const make = Effect.gen(function* () {
         appImage: Option.getOrUndefined(config.appImagePath),
         isDebPackage,
         manualInstall,
-        disabledByEnv: config.disableAutoUpdate,
+        disabledByEnv: startVertexUpdater !== null || config.disableAutoUpdate,
         hasUpdateFeedConfig:
           Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
       }),
@@ -1528,25 +1533,16 @@ export const make = Effect.gen(function* () {
         const labs = vertex.stage === "Labs";
         // Only the host selects the feed. Never route these installs through electron-updater.
         if (
-          !config.disableVertexUpdates &&
+          !config.disableAutoUpdate &&
           policy.mode === "auto" &&
           policy.feedUrl === undefined &&
           (!labs || policy.allowNightly)
         ) {
-          checkNative = yield* Effect.tryPromise(async () => {
-            const koffi = await import("koffi");
-            const path = environment.path.join(
-              environment.resourcesPath,
-              "../Frameworks/VertexUpdater.dylib",
-            );
-            const updater = koffi.load(path);
-            const check = updater.func("void VertexCheckUpdates(void)");
-            if (!updater.func("bool VertexStartUpdates(void)")())
-              throw Error("Sparkle startup failed");
-            return () => {
-              check();
-            };
-          }).pipe(
+          const path = environment.path.join(
+            environment.resourcesPath,
+            "../Frameworks/VertexUpdater.dylib",
+          );
+          checkNative = yield* Effect.tryPromise(() => startVertexUpdater(path)).pipe(
             Effect.catch(() =>
               logUpdaterWarning("Native updater failed to start").pipe(Effect.as(undefined)),
             ),

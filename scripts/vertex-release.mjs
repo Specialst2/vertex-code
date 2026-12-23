@@ -20,7 +20,7 @@ if (
 const product = vertexProduct(labs);
 const settings = updateSettings(channel);
 const base = JSON.parse(readFileSync("apps/desktop/package.json", "utf8")).version;
-const build = labs ? `${env.GITHUB_RUN_NUMBER}.${env.GITHUB_RUN_ATTEMPT}` : env.STABLE_VERSION;
+const build = labs ? `1.${env.GITHUB_RUN_NUMBER}` : env.STABLE_VERSION;
 const version = labs ? `${base}-labs.${build}` : build;
 const tag = labs ? "labs-" + build : "v" + version;
 const zip = `${product.slug}-${version}-mac-arm64.zip`;

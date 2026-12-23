@@ -14,10 +14,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: vertex-updates-${{ github.event_name }}
-  cancel-in-progress: false
-
 env:
   STABLE_VERSION: ${{ inputs.version }}
 
@@ -27,7 +23,15 @@ jobs:
       github.repository == 'Specialst2/vertex-code' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/labs') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    runs-on: macos-26
+    # Supersede older Labs builds without interrupting a release upload.
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [check, package]
+    concurrency:
+      group: vertex-${{ matrix.task }}-${{ github.event_name }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
+    runs-on: ${{ matrix.task == 'package' && 'macos-26' || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,12 +46,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
-      - run: npm run check
-      - run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
+      - if: matrix.task == 'check'
+        run: npm run check
+      - name: Test update channels and policy
+        if: matrix.task == 'check'
+        run: npm test -- src/updates/
+        working-directory: apps/desktop
+      - if: matrix.task == 'package'
+        run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
         env:
           NODE_OPTIONS: --max-old-space-size=5120
-      - run: node scripts/vertex-release.mjs archive
+      - if: matrix.task == 'package'
+        run: node scripts/vertex-release.mjs archive
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.task == 'package'
         with:
           name: vertex-mac
           path: vertex-*-mac-arm64.zip
@@ -57,6 +69,7 @@ jobs:
 
   publish:
     needs: build
+    concurrency: vertex-publish-${{ github.event_name }}
     runs-on: macos-26
     timeout-minutes: 15
     permissions:
