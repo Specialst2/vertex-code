@@ -287,6 +287,8 @@ export interface DesktopRuntimeInfo {
 }
 
 export interface DesktopUpdateState {
+  /** A native updater owns this install and has a fixed feed. */
+  vertexChannel?: "labs" | "stable";
   /** In-app installation is enabled. Only status "disabled" rules out release checks too. */
   enabled: boolean;
   status: DesktopUpdateStatus;
@@ -335,6 +337,7 @@ export const DesktopUpdateReleaseNoteSchema = Schema.Struct({
 });
 
 export const DesktopUpdateStateSchema = Schema.Struct({
+  vertexChannel: Schema.optionalKey(Schema.Literals(["labs", "stable"])),
   enabled: Schema.Boolean,
   status: DesktopUpdateStatusSchema,
   channel: DesktopUpdateChannelSchema,

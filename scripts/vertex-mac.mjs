@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve, dirname, basename } from "node:path";
 import { vertexProduct } from "../packages/shared/src/vertexProduct.ts";
+import { unpackSparkle, updateSettings } from "./lib/vertex-updates.mjs";
 import { selectCliRuntimeExternalDependencies } from "./lib/cli-external-packages.ts";
 import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
 
@@ -30,6 +31,8 @@ if (channel !== "stable" && channel !== "labs")
   throw Error("Run npm run desktop:build or npm run desktop:labs.");
 const labs = channel === "labs";
 const product = vertexProduct(labs);
+const version = process.env.APP_VERSION || desktop.version;
+const build = process.env.VERTEX_BUILD_VERSION || (labs ? "0.1" : version);
 const output = resolve(labs ? "release/labs" : "release");
 const icons = resolve(labs ? "assets/labs" : "assets");
 // Never wrap a stale Labs build in the stable identity, or the reverse.
@@ -69,6 +72,7 @@ function add(name, from, parent, optional = false) {
   }
 }
 try {
+  const sparkle = unpackSparkle(join(stage, "sparkle"));
   for (const name of Object.keys(selectDesktopRuntimeExternalDependencies(desktop.dependencies)))
     add(name, "apps/desktop", modules);
   for (const name of Object.keys(
@@ -103,6 +107,7 @@ try {
     { from: join(icons, "icon.png"), to: "icon.png" },
     { from: join(runtime, "LICENSE"), to: "LICENSE.electron" },
     { from: join(runtime, "LICENSES.chromium.html"), to: "LICENSES.chromium.html" },
+    { from: join(sparkle, "LICENSE"), to: "LICENSE.Sparkle" },
   ];
   for (const [from, to] of [
     [
@@ -118,12 +123,13 @@ try {
     JSON.stringify({
       name: product.slug,
       productName: product.name,
-      version: desktop.version,
+      version,
       author: desktop.author,
       description: desktop.description,
       main: "apps/desktop/dist-electron/boot.cjs",
       build: {
         appId: product.bundleId,
+        buildVersion: build,
         productName: product.name,
         copyright: "Copyright © 2026 Spec Builds. Includes software by T3 Tools Inc.",
         asar: false,
@@ -140,6 +146,7 @@ try {
           icon: join(icons, "icon.icns"),
           category: "public.app-category.developer-tools",
           extendInfo: {
+            ...updateSettings(channel),
             NSMicrophoneUsageDescription: "Use your microphone for dictation.",
             NSSpeechRecognitionUsageDescription:
               "Transcribe dictation on this Mac when you select Apple Speech.",
@@ -159,6 +166,34 @@ try {
   execFileSync("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", bundle], {
     stdio: "inherit",
   });
+  // Keep the upstream signatures on Sparkle and its nested installer services.
+  const frameworks = join(bundle, "Contents/Frameworks");
+  const bridge = join(frameworks, "VertexUpdater.dylib");
+  execFileSync("ditto", [
+    join(sparkle, "Sparkle.framework"),
+    join(frameworks, "Sparkle.framework"),
+  ]);
+  execFileSync("xcrun", [
+    "clang",
+    "-arch",
+    "arm64",
+    "-mmacosx-version-min=12.0",
+    "-fobjc-arc",
+    "-dynamiclib",
+    "-framework",
+    "Cocoa",
+    "-F",
+    sparkle,
+    "-framework",
+    "Sparkle",
+    "-Wl,-rpath,@loader_path",
+    "-Wl,-install_name,@rpath/VertexUpdater.dylib",
+    "-o",
+    bridge,
+    "native/vertex-updater/VertexUpdater.m",
+  ]);
+  execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", bridge]);
+  execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", bundle]);
   execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], {
     stdio: "inherit",
   });

@@ -254,7 +254,7 @@ function AboutVersionSection() {
     }
 
     if (typeof bridge.checkForUpdate !== "function") return;
-    void checkProviderUpdates();
+    if (!updateState?.vertexChannel) void checkProviderUpdates();
     void bridge
       .checkForUpdate()
       .then((result) => {
@@ -308,7 +308,13 @@ function AboutVersionSection() {
   const buttonLabel =
     actionLabel[action] ?? statusLabel[updateState?.status ?? ""] ?? gt`Check for Updates`;
   const description =
-    updateState?.status === "manual" && updateState.availableVersion && !updatesDenial ? (
+    updateState?.vertexChannel && updateState.enabled ? (
+      updateState.vertexChannel === "labs" ? (
+        gt`Vertex Labs automatically downloads new builds from the labs branch on GitHub.`
+      ) : (
+        gt`Vertex Code automatically downloads published stable releases from GitHub.`
+      )
+    ) : updateState?.status === "manual" && updateState.availableVersion && !updatesDenial ? (
       <>
         {gt`Update ${{ version: updateState.availableVersion }} available`}.{" "}
         {messages(manualUpdateGuidance)}{" "}
@@ -355,7 +361,7 @@ function AboutVersionSection() {
           </Tooltip>
         }
       />
-      {hasDesktopBridge ? (
+      {hasDesktopBridge && !updateState?.vertexChannel ? (
         <SettingsRow
           {...setting("update-track")}
           description={

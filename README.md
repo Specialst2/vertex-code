@@ -46,10 +46,14 @@ Quit the development window before packaging. Each packaging command builds the 
 
 ## Test in Labs and ship to Code
 
-1. Start new work on `labs` or a feature branch based on it. Run the checks and `npm run desktop:labs`. Open `release/labs/mac-arm64/Vertex Labs.app` to test the packaged result.
-2. When the changes are ready, [compare Labs with stable](https://github.com/Specialst2/vertex-code/compare/main...labs) and open a pull request into `main`. Merge after review. Merge any separate fixes from `main` back into `labs`.
-3. On the updated `main` checkout, run `npm run desktop:build`. Quit the installed stable app and replace it with `release/mac-arm64/Vertex Code.app` to use the new version. Merging a branch leaves installed apps unchanged.
+1. Push to `labs`. A successful [Vertex updates](https://github.com/Specialst2/vertex-code/actions/workflows/vertex-updates.yml) run publishes an Apple Silicon prerelease for Vertex Labs. Only the current branch head can ship. Local edits and feature branches stay local to their builds.
+2. [Compare Labs with stable](https://github.com/Specialst2/vertex-code/compare/main...labs) and merge the changes you want into `main`. Merging leaves installed copies of Vertex Code unchanged.
+3. To ship Vertex Code, open **Actions → Vertex updates → Run workflow**, select **main**, enter a higher stable version such as `2.0.1`, and run it. The workflow publishes the stable release and updates the stable feed. Merge fixes from `main` back into `labs`.
 
-Both local builds are ad-hoc signed and have no automatic updates or Apple notarization. The development tools use the upstream workspace package names internally. Do not publish those packages.
+Both apps check their own GitHub feed about once an hour while running. Choose **Check for Updates** from the app menu for an immediate check. Sparkle downloads verified builds and normally installs them on quit. Older copies without Sparkle need a one-time replacement using the matching app from `release/mac-arm64` or `release/labs/mac-arm64`. Development windows never update.
+
+Each app verifies its own signed XML on the `updates` branch and the signed ZIP attached to its [GitHub release](https://github.com/Specialst2/vertex-code/releases). The `stable` and `labs` environments restrict the `VERTEX_UPDATE_KEY` secret to `main` and `labs` respectively. Keep separate Keychain backups. Never edit the signed feeds by hand. The signing job runs separately from the build. [Sparkle](https://sparkle-project.org/) and its license are bundled with the macOS app.
+
+These apps are ad-hoc signed and lack Apple notarization. macOS may block a fresh install downloaded from GitHub. The development tools use the upstream workspace package names internally. Do not publish those packages.
 
 Stable keeps its existing `~/.vertex-code` data and `vertex-code-v2` browser profile after the Finder rename. Labs uses `~/.vertex-labs` and the `vertex-labs` profile. Browser profiles live under the macOS Application Support directory. V1 history is separate. The 0.7.0 source is preserved on branch `legacy/v1` and tag `vertex-v1-0.7.0`. Use a separate Git worktree for V1 to keep dependencies separate.

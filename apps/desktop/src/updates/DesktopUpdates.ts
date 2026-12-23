@@ -10,6 +10,7 @@ import {
   type DesktopUpdateState,
 } from "@t3tools/contracts";
 import { errorTag } from "@t3tools/shared/observability";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -428,6 +429,9 @@ export const make = Effect.gen(function* () {
   const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
   // Any user can set the mock flag, so it never replaces an administrator's update source.
   const mockUpdates = config.mockUpdates && policy.message === null;
+  const packagedMac =
+    environment.platform === "darwin" && environment.isPackaged && !environment.isDevelopment;
+  let checkNative: (() => void) | undefined;
 
   const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
   const installRunningBackendsRef = yield* Ref.make<
@@ -522,6 +526,12 @@ export const make = Effect.gen(function* () {
     ));
 
   const resolveDisabledReason = Effect.sync(() => {
+    if (packagedMac) {
+      if (checkNative) return Option.none<string>();
+      if (config.disableVertexUpdates)
+        return Option.some("Automatic updates are disabled by T3CODE_DISABLE_AUTO_UPDATE.");
+      return Option.some(policy.message ?? "The native updater is unavailable in this build.");
+    }
     return Option.fromNullishOr(
       getAutoUpdateDisabledReason({
         policy,
@@ -1514,6 +1524,42 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((state) => resolveStateDisabledReason(state.channel)),
     ),
     configure: Effect.gen(function* () {
+      if (packagedMac) {
+        const labs = vertex.stage === "Labs";
+        // Only the host selects the feed. Never route these installs through electron-updater.
+        if (
+          !config.disableVertexUpdates &&
+          policy.mode === "auto" &&
+          policy.feedUrl === undefined &&
+          (!labs || policy.allowNightly)
+        ) {
+          checkNative = yield* Effect.tryPromise(async () => {
+            const koffi = await import("koffi");
+            const path = environment.path.join(
+              environment.resourcesPath,
+              "../Frameworks/VertexUpdater.dylib",
+            );
+            const updater = koffi.load(path);
+            const check = updater.func("void VertexCheckUpdates(void)");
+            if (!updater.func("bool VertexStartUpdates(void)")())
+              throw Error("Sparkle startup failed");
+            return () => {
+              check();
+            };
+          }).pipe(
+            Effect.catch(() =>
+              logUpdaterWarning("Native updater failed to start").pipe(Effect.as(undefined)),
+            ),
+          );
+        }
+        // Native UI handles the install. The backend cannot initiate it remotely.
+        yield* Ref.set(desktopState.canInstallUpdates, false);
+        yield* setState({
+          ...createBaseUpdateState("latest", yield* resolveDisabledReason, false, environment),
+          vertexChannel: labs ? "labs" : "stable",
+        });
+        return;
+      }
       const context = yield* Effect.context<never>();
       // Runs synchronously up to the first await, so a check's outcome is applied before the
       // check's promise resolves and wakes the actions waiting on it.
@@ -1632,6 +1678,7 @@ export const make = Effect.gen(function* () {
       options?: { readonly minimumVersion?: string | undefined },
     ) {
       yield* Effect.annotateCurrentSpan({ channel: nextChannel });
+      if (packagedMac) return yield* Ref.get(updateStateRef);
       if (Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
@@ -1699,6 +1746,11 @@ export const make = Effect.gen(function* () {
       options?: { readonly allowDowngrade?: boolean },
     ) {
       yield* Effect.annotateCurrentSpan({ reason });
+      if (packagedMac) {
+        const check = reason === "menu" || reason === "web-ui" ? checkNative : undefined;
+        check?.();
+        return { checked: check !== undefined, state: yield* Ref.get(updateStateRef) };
+      }
       if (!(yield* Ref.get(updaterConfiguredRef))) {
         return {
           checked: false,
