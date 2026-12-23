@@ -1,32 +1,26 @@
-# Working on Vertex Code
+# Working on Vertex Code V2
 
-Vertex Code is an original Apache-2.0 desktop workspace by Spec Builds. Keep the foundation small. Discuss new integrations and major UI work separately. Keep the conversation central and the optional Roblox Studio panel collapsible. Do not copy another product’s implementation. Rojo, Blender, automated asset generation and multi-agent orchestration remain out of scope.
+Vertex Code is an unofficial desktop fork by Spec Builds. Preserve the upstream MIT attribution in LICENSE.upstream and NOTICE, follow TRADEMARK.md and use Vertex branding. Original Vertex contributions are Apache-2.0. Keep conversations central. Discuss new integrations and major UI changes separately. Rojo, Blender, automatic asset generation and new multi-agent orchestration work are out of scope. Keep local design skills outside the repository.
 
-## Code boundaries
+## Boundaries
 
-- Use React and TypeScript in `src/`. Keep the RPC protocol, process, native folder picker and SQLite access in `src-tauri/src/`.
-- Keep app commands narrow. Do not expose general shell, filesystem or RPC access to the webview. Treat conversation text and tool output as untrusted data.
-- Consult the [App Server documentation](https://developers.openai.com/codex/app-server/) and [upstream protocol](https://github.com/openai/codex/tree/main/codex-rs/app-server-protocol) before changing wire behavior. Compare against `codex app-server generate-ts --out <temporary-directory>` for the CLI under test. Keep generated bindings out of source control unless the project adopts them explicitly.
-- Use Codex-managed ChatGPT sign-in. Never read authentication files, collect tokens, log protocol frames or add fallback API keys. Keep sandbox policy explicit and approval decisions bound to a single outstanding request.
-- Keep project paths, prompt excerpts, local databases, logs, signing material and account details out of commits, screenshots and examples.
-- Keep npm and Cargo lockfiles in sync. Preserve upstream notices. When adding runtime dependencies, check `scripts/notices.mjs` and the packaged resources.
-
-## Studio boundaries
-
-- Follow the [official Studio MCP guide](https://create.roblox.com/docs/studio/mcp). Keep engine transports and adapters in `src-tauri/src/engines/`. Offer only operations supported by the live catalog. Never add a generic tool runner to the renderer.
-- Treat Studio and filesystem permissions separately. Default Studio sharing to Read Only. Gate data-driven edits on the exact target, turn and explicit access level. Recheck identity, mode and expected values before writing. Never give the agent a raw evaluator. Keep playtests separately approved. Only offer restoration with a verified snapshot and matching live state. Preserve Studio prompts and account restrictions. Never publish games or upload assets without explicit authorization.
-- Never include user places, remote IDs, script contents, logs or private integrations in fixtures or commits. Use an explicitly authorized disposable place for the optional [live checks](README.md#optional-studio-checks). Confirm Edit mode afterward. Keep the local design skill and its references outside this repository.
+- Use the upstream React and TypeScript workspace in apps/web, Electron host in apps/desktop, server in apps/server and shared packages in packages. Keep the native Studio helper in src-tauri/src/engines. The Tauri V1 app lives on legacy/v1 and vertex-v1-0.7.0.
+- Treat all conversation, model, file, place and tool data as untrusted. Keep renderer IPC narrow. Never add general shell, filesystem, RPC or Studio tool access to the webview. Keep app-server and storage operations on the host.
+- Read the [App Server docs](https://developers.openai.com/codex/app-server/) and [upstream protocol](https://github.com/openai/codex/tree/main/codex-rs/app-server-protocol) before changing wire behavior. Compare against `codex app-server generate-ts --out <temporary-directory>` for the CLI under test. Do not check in locally generated bindings.
+- Use Codex-managed ChatGPT sign-in. Never read authentication files, collect tokens, log protocol frames or add fallback keys. Keep sandbox policy explicit and approvals single-use. Preserve Studio and account restrictions.
+- Follow [Roblox's guide](https://create.roblox.com/docs/studio/mcp). Check the live catalog. Request read-only access per turn and exact place. Check mode, identity and expected values again before writing. Require separate explicit approval for each edit, screenshot and playtest. Never expose raw evaluation to the model. Only restore from verified snapshots with matching live state. Never publish games or upload assets without explicit authorization.
+- Exclude user paths, prompts, places, IDs, private integrations, script contents, logs, databases, signing material and account details from examples, screenshots, fixtures and commits. Preserve notices, check scripts/notices.mjs and scripts/vertex-mac.mjs for dependency changes, and keep pnpm and Cargo locks in sync.
 
 ## Checks
 
 Run from the repository root with Cargo on PATH.
 
 ```sh
-npm ci
+pnpm install --frozen-lockfile
 npm run check
 npm run build
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
 ```
 
-For changes to the Codex bridge, run `npm run smoke` when use of the local ChatGPT account is authorized. It consumes real quota. Keep live tests opt-in, avoid logging account data and report skipped or unverified behavior. For UI changes, use `npm run dev` and inspect the actual desktop window. State which operating systems were tested. CI runs without a ChatGPT account.
+For UI changes use `npm run dev` and inspect the desktop window. Use `npm run desktop:build` for the Apple Silicon bundle. Live Codex checks use real quota and require authorization. Only test Studio on an explicitly authorized disposable place. Confirm Edit mode afterward. Report operating systems tested and skipped checks.

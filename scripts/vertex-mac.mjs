@@ -1,0 +1,143 @@
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve, dirname, basename } from "node:path";
+import { selectCliRuntimeExternalDependencies } from "./lib/cli-external-packages.ts";
+import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
+
+if (process.platform !== "darwin" || process.arch !== "arm64")
+  throw Error("Run on an Apple Silicon Mac");
+const manifest = (dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+execFileSync(process.execPath, ["scripts/notices.mjs"], { stdio: "inherit" });
+const desktop = manifest("apps/desktop");
+const stage = mkdtempSync(join(tmpdir(), "vertex-stage-"));
+const app = join(stage, "shell");
+const modules = join(stage, "externals");
+const runtime = resolve(
+  process.env.VERTEX_ELECTRON_DIST ?? "apps/desktop/node_modules/electron/dist",
+);
+const output = resolve("release");
+const copy = (from, to) =>
+  cpSync(from, to, {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter: (path) => basename(path) !== "node_modules" && !path.endsWith(".map"),
+  });
+const seen = new Map();
+// Resolve the exact installed versions from the lockfile, including native optional packages.
+function add(name, from, parent, optional = false) {
+  let dir = realpathSync(from);
+  while (!existsSync(join(dir, "node_modules", name, "package.json"))) {
+    if (dir === dirname(dir)) {
+      if (optional) return;
+      throw Error("Missing dependency " + name);
+    }
+    dir = dirname(dir);
+  }
+  const source = realpathSync(join(dir, "node_modules", name));
+  const top = join(modules, name);
+  const dest = seen.has(top) && seen.get(top) !== source ? join(parent, "node_modules", name) : top;
+  if (seen.get(dest) === source) return;
+  seen.set(dest, source);
+  copy(source, dest);
+  const pkg = manifest(source);
+  for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
+    add(dep, source, dest, Boolean(pkg.optionalDependencies?.[dep]));
+  }
+}
+try {
+  for (const name of Object.keys(selectDesktopRuntimeExternalDependencies(desktop.dependencies)))
+    add(name, "apps/desktop", modules);
+  for (const name of Object.keys(
+    selectCliRuntimeExternalDependencies(manifest("apps/server").dependencies),
+  ))
+    add(name, "apps/server", modules);
+  for (const path of [
+    "apps/desktop/dist-electron",
+    "apps/server/dist",
+    "src-tauri/target/release/vertex-studio",
+    "LICENSE",
+    "LICENSE.upstream",
+    "src-tauri/resources/THIRD_PARTY_NOTICES.txt",
+    "TRADEMARK.md",
+    "NOTICE",
+    "third-party-licenses",
+  ]) {
+    copy(path, join(app, path));
+  }
+  const resources = [
+    { from: modules, to: "app/node_modules" },
+    { from: resolve("assets/icon.png"), to: "icon.png" },
+    { from: join(runtime, "LICENSE"), to: "LICENSE.electron" },
+    { from: join(runtime, "LICENSES.chromium.html"), to: "LICENSES.chromium.html" },
+  ];
+  for (const [from, to] of [
+    [
+      "native/resource-monitor/target/release/t3-resource-monitor",
+      "resource-monitor/t3-resource-monitor",
+    ],
+    ["native/apple-speech/build/arm64/t3-apple-speech", "apple-speech/t3-apple-speech"],
+  ]) {
+    if (existsSync(from)) resources.push({ from: resolve(from), to });
+  }
+  writeFileSync(
+    join(app, "package.json"),
+    JSON.stringify({
+      name: "vertex-code",
+      productName: desktop.productName,
+      version: desktop.version,
+      author: desktop.author,
+      description: desktop.description,
+      main: "apps/desktop/dist-electron/boot.cjs",
+      build: {
+        appId: "com.specbuilds.vertexcode.v2",
+        productName: desktop.productName,
+        copyright: "Copyright © 2026 Spec Builds. Includes software by T3 Tools Inc.",
+        asar: false,
+        npmRebuild: false,
+        publish: null,
+        electronVersion: desktop.dependencies.electron,
+        electronDist: runtime,
+        directories: { output },
+        extraResources: resources,
+        electronFuses: { enableNodeCliInspectArguments: false, resetAdHocDarwinSignature: true },
+        protocols: [{ name: "Vertex Code", schemes: ["vertexcode"] }],
+        mac: {
+          identity: null,
+          icon: resolve("assets/icon.icns"),
+          category: "public.app-category.developer-tools",
+          extendInfo: {
+            NSMicrophoneUsageDescription: "Use your microphone for dictation.",
+            NSSpeechRecognitionUsageDescription:
+              "Transcribe dictation on this Mac when you select Apple Speech.",
+            NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac: true,
+            NSScreenCaptureUsageDescription: "Share a window when you request a screenshot.",
+          },
+        },
+      },
+    }),
+  );
+  execFileSync(
+    resolve("apps/desktop/node_modules/.bin/electron-builder"),
+    ["--projectDir", app, "--mac", "--arm64", "--dir", "--publish", "never"],
+    { stdio: "inherit", env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" } },
+  );
+  const bundle = join(output, "mac-arm64", "Vertex Code.app");
+  execFileSync("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", bundle], {
+    stdio: "inherit",
+  });
+  execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], {
+    stdio: "inherit",
+  });
+  console.log(bundle);
+} finally {
+  rmSync(stage, { recursive: true, force: true });
+}

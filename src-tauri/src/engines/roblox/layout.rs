@@ -5,7 +5,7 @@ use crate::process::Result;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-pub const MAX: usize = 192;
+pub const MAX: usize = 48;
 type Point = [f64; 3];
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -33,7 +33,7 @@ fn apply(row: &Change, layout: Layout, out: &mut Vec<Change>) -> Result<()> {
         Layout::Path { points } => points.len().saturating_sub(1),
     };
     if !(1..=MAX - out.len()).contains(&count) {
-        return Err("Use 1–192 expanded operations.".into());
+        return Err("Use 1–48 expanded operations.".into());
     }
     for i in 0..count {
         let mut copy = row.clone();
@@ -79,7 +79,7 @@ pub fn expand(rows: Vec<Value>) -> Result<Vec<Change>> {
     let mut out = Vec::new();
     for mut raw in rows {
         if out.len() >= MAX {
-            return Err("Split into batches of at most 192 parts.".into());
+            return Err("Split into batches of at most 48 parts.".into());
         }
         let spec = raw.as_object_mut().and_then(|obj| obj.remove("layout"));
         let change: Change =
@@ -119,7 +119,7 @@ mod tests {
         assert!(batch(path.clone(), json!({"Anchored":true})).is_err());
         for spec in [
             path,
-            json!({"count":192,"step":[1,0,0]}),
+            json!({"count":48,"step":[1,0,0]}),
             json!({"count":1,"step":[0,0,0]}),
         ] {
             assert!(batch(spec, props.clone()).is_err())

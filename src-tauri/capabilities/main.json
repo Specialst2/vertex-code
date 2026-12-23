@@ -1,6 +1,0 @@
-{
-  "identifier": "main",
-  "description": "Local workspace window. Native actions use application commands.",
-  "windows": ["main"],
-  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "core:window:allow-set-theme"]
-}

@@ -42,6 +42,8 @@ local function run()
                 if obj:IsA("BasePart") then
                     info.transparency=obj.Transparency
                     info.canTouch=obj.CanTouch
+                    info.color="#"..obj.Color:ToHex()
+                    info.position={obj.Position.X,obj.Position.Y,obj.Position.Z}
                 end
             end
             result[path]=info

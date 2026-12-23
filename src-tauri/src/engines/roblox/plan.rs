@@ -27,9 +27,9 @@ pub(super) fn path_ok(path: &str, runtime: bool) -> bool {
 }
 
 pub fn tools() -> Value {
-    json!([crate::checklist::tool(),super::scene::tool(),
+    json!([super::scene::tool(),
       {"type":"function","name":EDIT,
-       "description":format!("Propose one batch of direct Roblox Studio Edit changes. Up to 192 unique expanded paths, no game prefix. Parent paths are sorted first. Non-atomic, dispatched in pages. Use logical groups. create requires className, update existing paths with properties or full Luau source, move alone with destination full path. Properties is a JSON object encoded as a STRING. Use [x,y,z] vectors, [scaleX,offsetX,scaleY,offsetY] UDim2, [scale,offset] UDim, [min,max] NumberRange, #RRGGBB, enum names, numbers and booleans. Omit unused keys. No deletion, external actions or arbitrary commands. Classes: {CLASSES}. Properties: {PROPERTIES}."),
+       "description":format!("Propose one batch of direct Roblox Studio Edit changes. Up to 48 unique expanded paths, no game prefix. Parent paths are sorted first. Non-atomic. Split large builds into small batches. Use logical groups. create requires className, update existing paths with properties or full Luau source, move alone with destination full path. Properties is a JSON object encoded as a STRING. Use [x,y,z] vectors, [scaleX,offsetX,scaleY,offsetY] UDim2, [scale,offset] UDim, [min,max] NumberRange, #RRGGBB, enum names, numbers and booleans. Omit unused keys. No deletion, external actions or arbitrary commands. Classes: {CLASSES}. Properties: {PROPERTIES}."),
        "inputSchema":{"type":"object","additionalProperties":false,"required":["summary","changes"],"properties":{
        "summary":{"type":"string"},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["op","path"],"properties":{
        "op":{"type":"string","enum":["create","update","move"]},"path":{"type":"string"},"className":{"type":"string"},"destination":{"type":"string"},
@@ -108,7 +108,7 @@ impl Batch {
         }
         if batch.summary.trim().is_empty() || batch.summary.len() > 240 || batch.changes.is_empty()
         {
-            return Err("Provide a short summary and 1 to 192 changes.".into());
+            return Err("Provide a short summary and 1 to 48 changes.".into());
         }
         let mut paths = HashSet::new();
         for c in &batch.changes {

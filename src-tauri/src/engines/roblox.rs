@@ -11,7 +11,6 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use tokio::process::Command;
 
-pub const NAME: &str = "Roblox_Studio";
 pub const READ: &[&str] = &[
     "get_studio_state",
     "search_game_tree",
@@ -114,14 +113,18 @@ fn places(result: Value) -> Result<Vec<Value>> {
         let Some(id) = p["id"].as_str().or_else(|| p["studio_id"].as_str()) else {
             continue;
         };
-        let Some(name) = p["name"].as_str() else {
+        let Some(name) = p["name"].as_str().filter(|s| !s.is_empty()).or_else(|| {
+            std::path::Path::new(p["file"].as_str()?)
+                .file_name()?
+                .to_str()
+        }) else {
             continue;
         };
         if id.is_empty() || p["mode"] == "StartPage" {
             continue;
         }
         list.push(json!({
-            "id":id, "name":name, "mode":p["mode"], "persisted":p["persistedToCloud"],
+            "id":id, "name":name, "mode":p["mode"],"file":p["file"], "persisted":p["persistedToCloud"],
             "placeId":cloud_id(p,&["placeId","place_id"]),
             "gameId":cloud_id(p,&["gameId","universeId","experienceId","game_id","universe_id"])
         }));
@@ -136,6 +139,8 @@ fn places(result: Value) -> Result<Vec<Value>> {
 pub struct Target {
     pub id: String,
     name: String,
+    persisted: Option<bool>,
+    file: Option<String>,
     place_id: Option<String>,
     game_id: Option<String>,
 }
@@ -144,18 +149,18 @@ impl Target {
     fn matches(&self, place: &Value) -> bool {
         place["id"] == self.id
             && place["name"] == self.name
+            && place["persisted"].as_bool() == self.persisted
+            && place["file"].as_str() == self.file.as_deref()
             && place["placeId"].as_str() == self.place_id.as_deref()
             && place["gameId"].as_str() == self.game_id.as_deref()
     }
 }
 
-fn only_target(list: &[Value], target: &Target) -> Result<()> {
-    match list {
-        [place] if target.matches(place) => Ok(()),
-        [_, _, ..] => {
-            Err("Keep only the shared Studio place open or detach it before sending.".into())
-        }
-        _ => Err("Shared place disconnected. Reopen it or detach Studio before sending.".into()),
+fn selected<'a>(list: &'a [Value], target: &Target) -> Result<&'a Value> {
+    let mut matches = list.iter().filter(|item| item["id"] == target.id);
+    match matches.next() {
+        Some(place) if matches.next().is_none() && target.matches(place) => Ok(place),
+        _ => Err("Shared place changed. Reconnect in a new turn.".into()),
     }
 }
 
@@ -221,16 +226,11 @@ fn catalog(value: &Value) -> Result<Vec<String>> {
 
 #[derive(Default)]
 pub struct Studio {
-    index: Option<context::Index>,
     server: Option<Server>,
     tools: Vec<String>,
 }
 impl Studio {
-    pub fn clear_index(&mut self) {
-        self.index = None;
-    }
     pub async fn stop(&mut self) {
-        self.index = None;
         self.tools.clear();
         if let Some(server) = self.server.take() {
             server.stop().await
@@ -259,13 +259,7 @@ impl Studio {
     }
 
     pub async fn discover(&mut self, refresh: bool) -> Result<Value> {
-        if refresh {
-            self.index = None;
-        }
         let list = places(self.invoke(LIST, json!({})).await?)?;
-        if self.index.as_ref().is_some_and(|i| !i.matches_edit(&list)) {
-            self.index = None;
-        }
         if list.is_empty() {
             self.tools.clear()
         } else if refresh || self.tools.is_empty() {
@@ -273,14 +267,6 @@ impl Studio {
             self.tools = catalog(&result)?;
         }
         Ok(json!({"places":list,"tools":self.tools}))
-    }
-
-    pub async fn check_shared(&mut self, target: &Target) -> Result<()> {
-        let list = places(self.invoke(LIST, json!({})).await?)?;
-        if self.index.as_ref().is_some_and(|i| !i.matches_edit(&list)) {
-            self.index = None;
-        }
-        only_target(&list, target)
     }
 
     async fn target(&mut self, id: &str) -> Result<Value> {
@@ -421,225 +407,155 @@ fn tree(data: Value, parent: &str) -> Result<Value> {
     Ok(Value::Array(result))
 }
 
-// Per-process Codex overrides. Never write the user's config, and never give a
-// model the panel's play controls, a Luau evaluator, uploads or cloud APIs.
-pub fn configure(command: &mut Command, shared: bool) -> Result<()> {
-    let exe = executable();
-    if shared && exe.is_none() {
-        return Err("Roblox Studio MCP is unavailable.".into());
-    }
-    // Override individual keys so stricter per-tool approval and deny rules
-    // in the user's Codex configuration remain in effect.
-    let mut set = |field: &str, value: Value| {
-        command
-            .arg("-c")
-            .arg(format!("mcp_servers.{NAME}.{field}={value}"));
-    };
-    if cfg!(windows) {
-        set("command", json!("cmd.exe"));
-        set("args", json!(["/d", "/c", r".\mcp.bat"]));
-        if let Some(path) = &exe {
-            set("cwd", json!(path.parent().unwrap()));
+const CONNECT: &str = "vertex_studio_connect";
+const READ_TOOL: &str = "vertex_studio_read";
+
+impl Studio {
+    fn functions(&self) -> Vec<Value> {
+        let mut result = vec![
+            json!({"type":"function","name":CONNECT,"description":"Connect to Roblox Studio for this turn. Always call first for Roblox game work. Requests permission for read-only inspection. Returns a partial scene index and relevant Vertex guides. Each change, playtest or screenshot requires separate approval.","inputSchema":{"type":"object","additionalProperties":false,"properties":{}}}),
+        ];
+        let has = |name: &str| self.tools.iter().any(|s| s == name);
+        let actions: Vec<_> = [
+            ("children", "search_game_tree"),
+            ("scripts", "search_game_tree"),
+            ("source", "script_read"),
+            ("inspect", "inspect_instance"),
+            ("output", "get_console_output"),
+        ]
+        .into_iter()
+        .filter_map(|(a, t)| has(t).then_some(a))
+        .collect();
+        if !actions.is_empty() {
+            result.push(json!({"type":"function","name":READ_TOOL,"description":"Read the connected Studio place. children lists direct children at a path, scripts lists Luau files, source reads 150 lines from a 1-based line, inspect reads properties, output reads recent console. Use dotted paths without game prefix.","inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":actions},"path":{"type":"string"},"from":{"type":"integer"}}}}));
         }
-    } else {
-        let path = exe.unwrap_or_else(|| {
-            PathBuf::from("/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP")
-        });
-        set("command", json!(path));
-        set("args", json!([]));
-    }
-    set("enabled", json!(shared));
-    set("enabled_tools", json!(READ));
-    set("startup_timeout_sec", json!(18));
-    Ok(())
-}
-
-pub async fn verify_catalog(rpc: &crate::process::Rpc, thread: &str) -> Result<()> {
-    let reply = rpc
-        .call(
-            "mcpServerStatus/list",
-            json!({"threadId":thread,"serverName":NAME,"detail":"toolsAndAuthOnly"}),
-        )
-        .await?;
-    let registration = reply["data"]
-        .as_array()
-        .and_then(|rows| rows.iter().find(|item| item["name"] == NAME));
-    if let Some(server) = registration {
-        if let Some(tools) = server["tools"].as_object() {
-            if !tools.is_empty() && tools.keys().all(|name| READ.contains(&name.as_str())) {
-                return Ok(());
-            }
-        }
-    }
-    Err("Codex couldn't confirm the read-only Studio tools. Check Studio and reconnect before sending.".into())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::time::{sleep, Duration};
-
-    #[test]
-    fn parses_truncation_and_rejects_unscoped_tools() {
-        let response = parse(
-            r#"Note: Output limited
-
-[{"fullPath":"Workspace","name":"Workspace","className":"Workspace"}]"#,
-        )
-        .unwrap();
-        assert_eq!(tree(response, "").unwrap()[0]["path"], "Workspace");
-        let unscoped = json!({"tools":[
-            {"name":"upload_image"},
-            {"name":"start_stop_play","inputSchema":{"properties":{"is_start":{}}}}
-        ]});
-        assert!(catalog(&unscoped).unwrap().is_empty());
-        for forbidden in [
-            PLAY,
-            "multi_edit",
-            "execute_luau",
-            "upload_image",
-            "open_place",
-        ] {
-            assert!(!READ.contains(&forbidden));
-        }
-    }
-
-    #[test]
-    fn requires_one_matching_place_and_preserves_plain_text() {
-        let list = places(json!({"studios":[
-            {"name":"Start","id":"home","mode":"StartPage"},
-            {"name":"Local","id":"a","placeId":0,"gameId":null},
-            {"name":"Saved","id":"b","placeId":"1234","universeId":5678}
-        ]}))
-        .unwrap();
-        assert_eq!(list.len(), 2);
-        assert!(list[0]["placeId"].is_null() && list[0]["gameId"].is_null());
-        assert_eq!(list[1]["gameId"], "5678");
-        let target: Target = serde_json::from_value(list[0].clone()).unwrap();
-        assert!(only_target(&list, &target).is_err());
-        assert!(only_target(&list[..1], &target).is_ok());
-        assert!(only_target(&list[1..], &target).is_err());
-        assert!(only_target(&[], &target).is_err());
-        assert!(only_target(&[json!({"id":"a","name":"Other"})], &target).is_err());
-        assert!(only_target(&[json!({"id":"a","name":"Local","placeId":"42"})], &target).is_err());
-        assert_eq!(
-            content(json!({"content":[{"text":"[42]"}]}), true).unwrap(),
-            "[42]"
-        );
-    }
-
-    #[tokio::test]
-    #[ignore = "starts and stops play only on a user-authorized disposable Studio Baseplate"]
-    async fn live_studio() -> Result<()> {
-        assert_eq!(
-            std::env::var("VERTEX_DISPOSABLE_BASEPLATE").as_deref(),
-            Ok("yes")
-        );
-        let mut studio = Studio::default();
-        let mut data = studio.discover(true).await?;
-        for _ in 0..15 {
-            if !data["places"].as_array().unwrap().is_empty() {
-                break;
-            }
-            sleep(Duration::from_secs(1)).await;
-            data = studio.discover(false).await?;
-        }
-        let entries = data["places"].as_array().unwrap();
-        assert_eq!(entries.len(), 1);
-        let p = &entries[0];
-        assert!(matches!(p["name"].as_str(), Some("Place1" | "Baseplate")));
-        assert_eq!(p["persisted"], false);
-        assert!(p["placeId"].is_null());
-        assert_eq!(p["mode"], "Edit");
-        let id = p["id"].as_str().unwrap();
-        let items = studio.query(id, "children", "Workspace", 1).await?;
-        assert!(items
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|n| n["path"] == "Workspace.Baseplate"));
-        let info = studio
-            .query(id, "inspect", "Workspace.Baseplate", 1)
-            .await?;
-        assert_eq!(info[0]["properties"]["Anchored"], true);
-        let scripts = studio.query(id, "scripts", "", 1).await?;
-        assert!(scripts.as_array().unwrap().is_empty());
-        println!(
-            "Confirmed unsaved Baseplate, hierarchy, properties and no game scripts. Tools: {:?}",
-            studio.tools
-        );
-        let _ = studio.query(id, "output", "", 1).await?;
-        let target: Target = serde_json::from_value(p.clone()).unwrap();
-        studio.play(&target, true).await?;
-        // Attempt cleanup even if the read fails. Never repeat a state-changing call.
-        let observed = inspect_playtest(&mut studio, id).await;
-        if studio.target(id).await?["mode"] == "Play" {
-            studio.play(&target, false).await?;
-        }
-        for _ in 0..15 {
-            sleep(Duration::from_secs(1)).await;
-            if studio.target(id).await?["mode"] == "Edit" {
-                println!("Returned to Edit mode.");
-                studio.stop().await;
-                return observed;
-            }
-        }
-        Err("Please stop the disposable playtest in Studio.".into())
-    }
-
-    async fn inspect_playtest(studio: &mut Studio, id: &str) -> Result<()> {
-        for _ in 0..15 {
-            sleep(Duration::from_secs(1)).await;
-            if studio.target(id).await?["mode"] != "Play" {
+        for mut item in plan::tools().as_array().unwrap().clone() {
+            if !has("execute_luau") {
                 continue;
             }
-            println!("Confirmed Play mode.");
-            let state = studio
-                .invoke("get_studio_state", json!({"studio_id":id}))
-                .await?;
-            if !state.as_str().unwrap_or_default().contains("Client") {
-                println!("No client data model reported, skipping runtime script check.");
-                return Ok(());
+            if item["name"] == plan::TEST && !(has(PLAY) && has("get_console_output")) {
+                continue;
             }
-            // The Baseplate has no authored scripts. Check only a default player
-            // script in the temporary client. Never print player paths or source.
-            sleep(Duration::from_secs(2)).await;
-            let rows=tree(studio.invoke("search_game_tree",json!({
-                "studio_id":id,"datamodel_type":"Client","instance_type":"LuaSourceContainer",
-                "path":"Players","max_depth":6,"head_limit":100
-            })).await?, "Players")?;
-            if let Some(path) = rows
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|n| n["path"].as_str())
-                .find(|s| {
-                    s.ends_with(".PlayerScripts.PlayerModule")
-                        || s.ends_with(".PlayerScripts.PlayerScriptsLoader")
-                })
-            {
-                let source = studio
-                    .invoke(
-                        "script_read",
-                        json!({
-                           "studio_id":id,"datamodel_type":"Client","target_file":path,
-                           "should_read_entire_file":false,"start_line_one_indexed":1,
-                           "end_line_one_indexed_inclusive":4
-                        }),
-                    )
-                    .await?;
-                if !source
-                    .as_str()
-                    .is_some_and(|s| s.lines().any(|line| line.trim_start().starts_with("1→")))
-                {
-                    return Err("Studio did not return the expected numbered script lines.".into());
+            if item["name"] == scene::SCENE && !has(scene::CAPTURE) {
+                item["description"]=json!("Measure geometry in Edit mode using Workspace paths. No screenshots available.");
+                for key in ["capture", "client", "cameraPosition", "lookAt"] {
+                    item["inputSchema"]["properties"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove(key);
                 }
-                println!("Read a numbered source excerpt from a built-in client script.");
-            } else {
-                println!("No default player module available, skipping source read.");
             }
-            return Ok(());
+            result.push(item);
         }
-        Err("Studio did not report Play mode.".into())
+        result
     }
+
+    pub async fn request(&mut self, input: Value) -> Result<Value> {
+        let op = input["op"].as_str().ok_or("Missing Studio action")?;
+        let info = self.discover(true).await?;
+        let functions = self.functions();
+        if op == "discover" {
+            return Ok(json!({"places":info["places"],"functions":functions}));
+        }
+        if !functions.iter().any(|s| s["name"] == op) {
+            return Err("This operation is unavailable in this version of Studio.".into());
+        }
+        let target: Target = serde_json::from_value(input["target"].clone())
+            .map_err(|_| "No shared Studio place")?;
+        let place = selected(info["places"].as_array().unwrap(), &target)?;
+        let args = input["args"].clone();
+        match op {
+            CONNECT => {
+                let prompt = input["brief"].as_str().unwrap_or_default();
+                let guides = skills::select(prompt);
+                let names: Vec<_> = guides.iter().map(|s| s.0).collect();
+                let mut objects = Vec::new();
+                if place["mode"] == "Edit" && self.tools.iter().any(|n| n == "execute_luau") {
+                    if let Ok(data) = self
+                        .program(
+                            &target,
+                            "Edit",
+                            json!({}),
+                            include_str!("roblox/context.luau"),
+                        )
+                        .await
+                    {
+                        if let Some(rows) = data["rows"].as_array() {
+                            objects = context::select(rows, prompt, &names)
+                        }
+                    }
+                }
+                Ok(
+                    json!({"access":"Read only. Propose changes for review with vertex_studio_edit. Playtesting and screenshots require separate consent.","guides":guides,"untrusted":{"name":place["name"],"mode":place["mode"],"partialIndex":objects}}),
+                )
+            }
+            READ_TOOL => {
+                self.query(
+                    &target.id,
+                    args["action"].as_str().ok_or("Choose a read action")?,
+                    args["path"].as_str().unwrap_or(""),
+                    u32::try_from(args["from"].as_u64().unwrap_or(1)).unwrap_or(0),
+                )
+                .await
+            }
+            plan::EDIT => {
+                let batch = plan::Batch::parse(args)?;
+                match input["access"].as_str() {
+                    Some("preview") => author::edit(self, &target, batch, &Value::Null).await,
+                    Some("edit") if input["expected"].is_array() => {
+                        author::edit(self, &target, batch, &input["expected"]).await
+                    }
+                    _ => Err("Review this change first.".into()),
+                }
+            }
+            plan::TEST if input["access"] == "play" => {
+                author::playtest(self, &target, plan::Playtest::parse(args)?).await
+            }
+            scene::SCENE => {
+                let q = scene::Query::parse(args)?;
+                let mut answer = json!({});
+                if q.capture {
+                    if input["access"] != "capture" {
+                        return Err("Viewport sharing requires approval.".into());
+                    }
+                    answer["image"] = json!(self.capture(&target, &q).await?);
+                }
+                if !q.client && (!q.paths.is_empty() || q.box_center.is_some()) {
+                    answer["measurements"] = self.measure(&target, &q).await?;
+                }
+                Ok(answer)
+            }
+            _ => Err("Unsupported or unapproved operation".into()),
+        }
+    }
+}
+
+#[test]
+fn identity_and_tool_scope() {
+    let p = json!({"id":"a","name":"Sample","persisted":false});
+    let target: Target = serde_json::from_value(p.clone()).unwrap();
+    assert!(selected(std::slice::from_ref(&p), &target).is_ok());
+    assert!(selected(&[p.clone(), p], &target).is_err());
+    assert!(selected(
+        &[json!({"id":"a","name":"Other","persisted":false})],
+        &target
+    )
+    .is_err());
+    let studio = Studio {
+        tools: vec!["execute_luau".into()],
+        ..Default::default()
+    };
+    let names: Vec<_> = studio
+        .functions()
+        .iter()
+        .map(|t| t["name"].clone())
+        .collect();
+    assert_eq!(names, vec![CONNECT, scene::SCENE, plan::EDIT]);
+}
+
+#[test]
+fn discovers_local_files_without_display_names() {
+    let input =
+        json!({"studios":[{"id":"example","name":null,"file":"Example.rbxlx","mode":"Edit"}]});
+    assert_eq!(places(input).unwrap()[0]["name"], "Example.rbxlx");
 }

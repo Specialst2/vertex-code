@@ -1,2 +1,16 @@
 Vertex Code
 Copyright 2026 Spec Builds
+
+Vertex Code is an unofficial fork of the T3 Code source, v0.1.17.
+Copyright (c) 2026 T3 Tools Inc.
+https://github.com/pingdotgg/t3code/tree/7d83e0cad934e53da313b1e4e410695d9706669d
+
+Spec Builds adapted the desktop application, branding, local packaging and
+Codex integration and added a permission-scoped Roblox Studio adapter.
+T3 Tools, Inc. is unaffiliated with this fork and does not endorse or maintain it.
+The upstream MIT terms are reproduced in LICENSE.upstream. See TRADEMARK.md
+for the upstream branding policy. Original Vertex contributions are licensed
+under the Apache License, Version 2.0, reproduced in LICENSE.
+
+The desktop bundle includes third-party-licenses, third-party notices for the
+Studio helper, and the Electron and Chromium licenses.
