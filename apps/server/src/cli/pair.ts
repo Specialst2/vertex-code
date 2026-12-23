@@ -1,3 +1,4 @@
+import { vertex } from "@t3tools/shared/vertexProduct";
 import {
   type AuthEnvironmentScope,
   AuthStandardClientScopes,
@@ -287,7 +288,7 @@ const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
       bases.push(worktreeHome);
       inLinkedWorktree = true;
     } else {
-      const envHome = yield* Config.String("VERTEX_CODE_HOME").pipe(Config.option);
+      const envHome = yield* Config.String(vertex.homeVariable).pipe(Config.option);
       bases.push(yield* resolveBaseDir(Option.getOrUndefined(envHome)));
     }
   }

@@ -67,6 +67,8 @@ coverage/
 !.env.example
 .codex/
 .vertex/
+.vertex-code/
+.vertex-labs/
 *.sqlite*
 *.db
 *.db-*

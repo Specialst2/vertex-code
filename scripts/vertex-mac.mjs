@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname, basename } from "node:path";
+import { vertexProduct } from "../packages/shared/src/vertexProduct.ts";
 import { selectCliRuntimeExternalDependencies } from "./lib/cli-external-packages.ts";
 import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
 
@@ -24,7 +25,21 @@ const modules = join(stage, "externals");
 const runtime = resolve(
   process.env.VERTEX_ELECTRON_DIST ?? "apps/desktop/node_modules/electron/dist",
 );
-const output = resolve("release");
+const channel = process.env.VERTEX_CHANNEL;
+if (channel !== "stable" && channel !== "labs")
+  throw Error("Run npm run desktop:build or npm run desktop:labs.");
+const labs = channel === "labs";
+const product = vertexProduct(labs);
+const output = resolve(labs ? "release/labs" : "release");
+const icons = resolve(labs ? "assets/labs" : "assets");
+// Never wrap a stale Labs build in the stable identity, or the reverse.
+if (
+  !readFileSync("apps/server/dist/client/index.html", "utf8").includes(
+    `<title>${product.name}</title>`,
+  )
+) {
+  throw Error("Client and package identities differ. Rebuild the selected app.");
+}
 const copy = (from, to) =>
   cpSync(from, to, {
     recursive: true,
@@ -73,9 +88,19 @@ try {
   ]) {
     copy(path, join(app, path));
   }
+  if (labs) {
+    const client = join(app, "apps/server/dist/client");
+    copy(join(icons, "icon.png"), join(client, "apple-touch-icon.png"));
+    const manifestPath = join(client, "manifest.webmanifest");
+    const webManifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({ ...webManifest, name: product.name, short_name: product.name }),
+    );
+  }
   const resources = [
     { from: modules, to: "app/node_modules" },
-    { from: resolve("assets/icon.png"), to: "icon.png" },
+    { from: join(icons, "icon.png"), to: "icon.png" },
     { from: join(runtime, "LICENSE"), to: "LICENSE.electron" },
     { from: join(runtime, "LICENSES.chromium.html"), to: "LICENSES.chromium.html" },
   ];
@@ -91,15 +116,15 @@ try {
   writeFileSync(
     join(app, "package.json"),
     JSON.stringify({
-      name: "vertex-code",
-      productName: desktop.productName,
+      name: product.slug,
+      productName: product.name,
       version: desktop.version,
       author: desktop.author,
       description: desktop.description,
       main: "apps/desktop/dist-electron/boot.cjs",
       build: {
-        appId: "com.specbuilds.vertexcode.v2",
-        productName: desktop.productName,
+        appId: product.bundleId,
+        productName: product.name,
         copyright: "Copyright © 2026 Spec Builds. Includes software by T3 Tools Inc.",
         asar: false,
         npmRebuild: false,
@@ -109,10 +134,10 @@ try {
         directories: { output },
         extraResources: resources,
         electronFuses: { enableNodeCliInspectArguments: false, resetAdHocDarwinSignature: true },
-        protocols: [{ name: "Vertex Code", schemes: ["vertexcode"] }],
+        protocols: [{ name: product.name, schemes: [product.scheme] }],
         mac: {
           identity: null,
-          icon: resolve("assets/icon.icns"),
+          icon: join(icons, "icon.icns"),
           category: "public.app-category.developer-tools",
           extendInfo: {
             NSMicrophoneUsageDescription: "Use your microphone for dictation.",
@@ -130,7 +155,7 @@ try {
     ["--projectDir", app, "--mac", "--arm64", "--dir", "--publish", "never"],
     { stdio: "inherit", env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" } },
   );
-  const bundle = join(output, "mac-arm64", "Vertex Code.app");
+  const bundle = join(output, "mac-arm64", product.name + ".app");
   execFileSync("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", bundle], {
     stdio: "inherit",
   });

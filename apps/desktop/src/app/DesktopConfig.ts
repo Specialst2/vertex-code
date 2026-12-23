@@ -1,3 +1,4 @@
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { OtlpHeadersFromString, OtlpProtocol } from "@t3tools/shared/observability";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -37,7 +38,7 @@ export const DesktopConfig = Config.all({
   appDataDirectory: trimmedString("APPDATA"),
   xdgConfigHome: trimmedString("XDG_CONFIG_HOME"),
   xdgDataHome: trimmedString("XDG_DATA_HOME"),
-  t3Home: trimmedString("VERTEX_CODE_HOME"),
+  t3Home: trimmedString(vertex.homeVariable),
   devServerUrl: Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option),
   /** Development only: its own profile, so side-by-side dev windows don't share one or its lock. */
   userDataDirectoryOverride: trimmedString("T3CODE_DESKTOP_USER_DATA_DIR"),

@@ -4,6 +4,15 @@
 
 Vertex Code is an **unofficial fork** based on the [T3 Code source, v0.1.17](https://github.com/pingdotgg/t3code/tree/7d83e0cad934e53da313b1e4e410695d9706669d). It is independent of T3 Tools, Inc., which does not sponsor, endorse, or maintain it. The upstream desktop, conversation, and server code retains its [MIT license](LICENSE.upstream) and [branding policy](TRADEMARK.md). Original Vertex contributions are [Apache-2.0](LICENSE). See [NOTICE](NOTICE).
 
+## Choose an app
+
+| App | Branch | Purpose | Apple Silicon build |
+| --- | --- | --- | --- |
+| **Vertex Code** | `main` | Stable app for everyday work | `npm run desktop:build` |
+| **Vertex Labs** | `labs` | Purple icon for testing new features | `npm run desktop:labs` |
+
+Both apps can run at the same time. Each has its own chats, settings, local server, and browser profile. They use your existing Codex sign-in. They can access the same project files or Studio places when you allow it, so use a separate checkout or a disposable place for experiments.
+
 ## Start building
 
 1. Open **Vertex Code**. Select Codex. The app uses your existing Codex sign-in. If you need to sign in, use **Sign in with ChatGPT** through Codex. The official CLI also supports `codex login`. Your ChatGPT plan's Codex limits apply.
@@ -33,6 +42,14 @@ npm run check
 npm run dev
 ```
 
-Quit the development window before packaging. Run `npm run desktop:build` for an ad-hoc signed local build in `release/mac-arm64/Vertex Code.app`. The local build has no automatic updates or Apple notarization. The development tools use the existing upstream workspace package names internally. Do not publish those packages.
+Quit the development window before packaging. Each packaging command builds the current checkout. Run one at a time because both use the same intermediate files.
 
-V2 uses its own local profile under `~/.vertex-code` and Chromium storage in `~/Library/Application Support/vertex-code-v2`. V1 history is separate. The 0.7.0 source is preserved on branch `legacy/v1` and tag `vertex-v1-0.7.0`. Use a separate Git worktree for V1 to keep dependency trees separate.
+## Test in Labs and ship to Code
+
+1. Start new work on `labs` or a feature branch based on it. Run the checks and `npm run desktop:labs`. Open `release/labs/mac-arm64/Vertex Labs.app` to test the packaged result.
+2. When the changes are ready, [compare Labs with stable](https://github.com/Specialst2/vertex-code/compare/main...labs) and open a pull request into `main`. Merge after review. Merge any separate fixes from `main` back into `labs`.
+3. On the updated `main` checkout, run `npm run desktop:build`. Quit the installed stable app and replace it with `release/mac-arm64/Vertex Code.app` to use the new version. Merging a branch leaves installed apps unchanged.
+
+Both local builds are ad-hoc signed and have no automatic updates or Apple notarization. The development tools use the upstream workspace package names internally. Do not publish those packages.
+
+Stable keeps its existing `~/.vertex-code` data and `vertex-code-v2` browser profile after the Finder rename. Labs uses `~/.vertex-labs` and the `vertex-labs` profile. Browser profiles live under the macOS Application Support directory. V1 history is separate. The 0.7.0 source is preserved on branch `legacy/v1` and tag `vertex-v1-0.7.0`. Use a separate Git worktree for V1 to keep dependencies separate.

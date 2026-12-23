@@ -1,3 +1,4 @@
+import { vertex } from "@t3tools/shared/vertexProduct";
 // oxlint-disable effecttsgo/global-timers -- The Node socket client owns its response deadline and clears it on every completion path.
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect stat follows symlinks; IPC ownership validation requires lstat.
 import * as NodeFSP from "node:fs/promises";
@@ -204,7 +205,7 @@ async function sendDesktopAppActivationRequest(
 }
 
 const appEnvironment = Config.all({
-  t3Home: Config.String("VERTEX_CODE_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  t3Home: Config.String(vertex.homeVariable).pipe(Config.option, Config.map(Option.getOrUndefined)),
   sshConnection: Config.String("SSH_CONNECTION").pipe(Config.option),
   sshTty: Config.String("SSH_TTY").pipe(Config.option),
 });

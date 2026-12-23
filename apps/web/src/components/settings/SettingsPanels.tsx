@@ -41,7 +41,12 @@ import { createModelSelection, pickModelSelection } from "@t3tools/shared/model"
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
+import {
+  APP_BASE_NAME,
+  APP_VERSION,
+  HOSTED_APP_CHANNEL,
+  HOSTED_APP_CHANNEL_LABEL,
+} from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import {
   canCheckForUpdate,
@@ -2650,7 +2655,7 @@ export function AboutSettingsPanel() {
           </>
         )}
         <SettingsRow
-          title="Vertex Code by Spec Builds · Build beyond code."
+          title={`${APP_BASE_NAME} by Spec Builds · Build beyond code.`}
           description="An unofficial fork based on the T3 Code source. Independent of T3 Tools, Inc., which does not endorse or maintain this app."
         />
         {primaryEnvironmentId === null ? null : (

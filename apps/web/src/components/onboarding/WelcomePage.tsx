@@ -46,7 +46,7 @@ import { msg, T, useGT, useLocale, useMessages, Var, plural, part } from "gt-rea
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
-import { MOBILE_APP_URL } from "../../branding";
+import { APP_BASE_NAME, MOBILE_APP_URL } from "../../branding";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
@@ -90,11 +90,7 @@ import { newProjectId, randomUUID } from "../../lib/utils";
 import { agentSessionImport } from "../../state/agentSessions";
 import { readProjects, useProjects, waitForProject } from "../../state/entities";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../../state/environments";
-import {
-  managedInstanceLocks,
-
-  useManagedPolicy,
-} from "../../state/managedPolicy";
+import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useProjectScans } from "../../onboarding/useProjectScans";
 import { projectEnvironment } from "../../state/projects";
@@ -393,7 +389,9 @@ export function WelcomePage({
                 </Button>
               </div>
             </div>
-            <p className="mt-auto pt-12 text-xs text-muted-foreground">Vertex Code by Spec Builds · Build beyond code.</p>
+            <p className="mt-auto pt-12 text-xs text-muted-foreground">
+              {APP_BASE_NAME} by Spec Builds · Build beyond code.
+            </p>
           </div>
         </div>
       </div>
@@ -972,8 +970,8 @@ function FindProjectsSection({
           </span>
           <span className="block text-xs text-muted-foreground">
             <T>
-              Vertex Code can read your <Var>{importSourcesLabel}</Var> session history to find the
-              folders you worked in, and their git remotes.
+              <Var>{APP_BASE_NAME}</Var> can read your <Var>{importSourcesLabel}</Var> session
+              history to find the folders you worked in, and their git remotes.
             </T>
           </span>
         </span>

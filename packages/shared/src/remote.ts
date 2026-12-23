@@ -1,3 +1,4 @@
+import { vertex } from "./vertexProduct.ts";
 import * as Schema from "effect/Schema";
 
 import { parseUrl } from "./url.ts";
@@ -191,7 +192,7 @@ export const readHostedPairingRequest = (url: URL): HostedPairingRequest | null 
 
 /** Wraps a pairing URL in the `vertexcode://pair` link that desktop opens and mobile scans. */
 export const buildPairingAppLink = (pairingUrl: string): string =>
-  `vertexcode://pair?${new URLSearchParams([[PAIRING_APP_LINK_PARAM, pairingUrl]])}`;
+  `${vertex.scheme}://pair?${new URLSearchParams([[PAIRING_APP_LINK_PARAM, pairingUrl]])}`;
 
 /** Reads the pairing URL from a `vertexcode://pair` link on any app channel scheme. */
 export const readPairingAppLink = (value: string): string | null => {

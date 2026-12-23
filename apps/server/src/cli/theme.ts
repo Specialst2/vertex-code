@@ -1,3 +1,4 @@
+import { vertex } from "@t3tools/shared/vertexProduct";
 // oxlint-disable effecttsgo/node-builtin-import -- publish commits and rollbacks
 // move exact directory entries with rename, which the FileSystem service does
 // not expose atomically.
@@ -185,7 +186,7 @@ export class ThemeTargetMissingError extends Schema.TaggedError<ThemeTargetMissi
   }
 }
 
-const envT3Home = Config.String("VERTEX_CODE_HOME").pipe(Config.option);
+const envT3Home = Config.String(vertex.homeVariable).pipe(Config.option);
 const DEV_STATE_PLACEHOLDER_URL = new URL("http://localhost");
 
 const hasLiveServer = (statePath: string) =>

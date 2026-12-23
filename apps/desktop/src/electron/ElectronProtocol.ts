@@ -1,3 +1,4 @@
+import { vertex } from "@t3tools/shared/vertexProduct";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -16,7 +17,7 @@ import { unavailableHtml } from "../window/DesktopFrontendPages.ts";
 import { proxyRequest } from "./FrontendServer.ts";
 
 export const DESKTOP_HOST = "app";
-const DESKTOP_PRODUCTION_SCHEME = "vertexcode";
+const DESKTOP_PRODUCTION_SCHEME = vertex.scheme;
 const DESKTOP_DEVELOPMENT_SCHEME = "vertexcode-dev";
 
 export function getDesktopScheme(isDevelopment: boolean): string {

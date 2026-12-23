@@ -1,3 +1,4 @@
+import { vertex } from "@t3tools/shared/vertexProduct";
 // oxlint-disable effecttsgo/node-builtin-import -- hands the user's terminal to a spawned agent CLI and prompts through readline
 import * as NodeChildProcess from "node:child_process";
 import * as NodeOS from "node:os";
@@ -212,7 +213,7 @@ export const triageCommand = Command.make("triage", {
     Effect.gen(function* () {
       // Triage is a user-facing feature: always the userdata state, never dev.
       const explicitBaseDir = Option.getOrUndefined(flags.baseDir);
-      const envHome = yield* Config.String("VERTEX_CODE_HOME").pipe(Config.option);
+      const envHome = yield* Config.String(vertex.homeVariable).pipe(Config.option);
       const baseDir = yield* resolveBaseDir(explicitBaseDir ?? Option.getOrUndefined(envHome));
       const paths = yield* ServerConfig.deriveServerPaths(baseDir, undefined, {});
 
