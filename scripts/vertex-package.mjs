@@ -98,11 +98,24 @@ try {
   if (labs) {
     const client = join(app, "apps/server/dist/client");
     copy(join(icons, "icon.png"), join(client, "apple-touch-icon.png"));
+    const indexPath = join(client, "index.html");
+    const html = readFileSync(indexPath, "utf8")
+      .replace(
+        /<link[^>]+href="\/favicon\.ico"[^>]*>/,
+        '<link rel="icon" href="/apple-touch-icon.png" />',
+      )
+      .replaceAll("Vertex Code", product.name);
+    writeFileSync(indexPath, html);
     const manifestPath = join(client, "manifest.webmanifest");
     const webManifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     writeFileSync(
       manifestPath,
-      JSON.stringify({ ...webManifest, name: product.name, short_name: product.name }),
+      JSON.stringify({
+        ...webManifest,
+        name: product.name,
+        short_name: product.name,
+        icons: [{ src: "/apple-touch-icon.png", sizes: "512x512", type: "image/png" }],
+      }),
     );
   }
   const resources = [

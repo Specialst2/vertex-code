@@ -1,6 +1,6 @@
 {
   "eb8939d7f18bd058": "Vertex Code no pudo iniciarse",
-  "eb7a98801da6a8d7": "Este directorio de T3 no está disponible",
+  "c0f70c499369f378": "Este directorio de Vertex no está disponible",
   "a296e790f9a214aa": ["¿Cambiar a ", ["requestedApp"], "?"],
   "0ce4afa127b42905": [
     "Al cambiar, se cerrará ",
@@ -49,14 +49,20 @@
   "1f0546c43b56fda7": "Vertex Code usará el backend de Windows en este inicio y volverá a intentar WSL la próxima vez que se abra la app.",
   "1d2cdba7f33a334f": "No se pudo iniciar el backend de WSL",
   "c3833e8fb4e7d79b": "Se usa el backend de Windows para que Vertex Code pueda abrirse. Vuelve a activar el backend de WSL en Ajustes > Compartir y acceso cuando la distro de WSL esté arreglada.",
-  "f2fcf18e12c0e62e": "Otro servidor de Vertex Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3 update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3 service uninstall` y, si quieres, reinstálalo con `t3 service install` desde una CLI actual. Usa `npx t3@latest` si falta `t3` o está desactualizado, y pasa `--base-dir` con el directorio de T3 del servicio a cada comando. Después vuelve a abrir Vertex Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución.",
-  "f0c0472d40ded9c8": [
+  "ff1a62e7535fdd81": [
+    "Otro servidor de Vertex Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3 update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3 service uninstall` y, si quieres, reinstálalo con `t3 service install` desde una CLI actual. Usa `npx t3@latest` si falta `t3` o está desactualizado, y pasa `--base-dir` con el directorio de Vertex del servicio a cada comando. Después vuelve a abrir Vertex Code. También puedes definir otro ",
+    ["home"],
+    " y emparejarte con el servidor en ejecución."
+  ],
+  "ca222fb418e91a50": [
     "Otro servidor de Vertex Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3 update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3 service uninstall` y, si quieres, reinstálalo con `t3 service install` desde una CLI actual. Usa `npx t3@latest` si falta `t3` o está desactualizado, y pasa `",
     ["flag"],
-    "` a cada comando. Después vuelve a abrir Vertex Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
+    "` a cada comando. Después vuelve a abrir Vertex Code. También puedes definir otro ",
+    ["home"],
+    " y emparejarte con el servidor en ejecución."
   ],
-  "da633553704329ef": [
-    "El servicio en segundo plano de Vertex Code está usando este directorio de T3 (PID ",
+  "baf2ad880e79821c": [
+    "El servicio en segundo plano de Vertex Code está usando este directorio de Vertex (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
@@ -64,32 +70,40 @@
     ["version"],
     "). Detenlo con `",
     ["command"],
-    "` y vuelve a abrir Vertex Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
+    "` y vuelve a abrir Vertex Code. También puedes definir otro ",
+    ["home"],
+    " y emparejarte con el servidor en ejecución."
   ],
-  "8d2a42527fff502b": [
-    "El servicio en segundo plano de Vertex Code está usando este directorio de T3 (PID ",
+  "24c21763b9a9a646": [
+    "El servicio en segundo plano de Vertex Code está usando este directorio de Vertex (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
     "). Detenlo con `",
     ["command"],
-    "` y vuelve a abrir Vertex Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
+    "` y vuelve a abrir Vertex Code. También puedes definir otro ",
+    ["home"],
+    " y emparejarte con el servidor en ejecución."
   ],
-  "57a607f86f2e172e": [
-    "Otro servidor de Vertex Code (por ejemplo, `t3 serve` o uno iniciado por SSH) está usando este directorio de T3 (PID ",
+  "4a9775916c27fb25": [
+    "Otro servidor de Vertex Code (por ejemplo, `t3 serve` o uno iniciado por SSH) está usando este directorio de Vertex (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
     ", versión ",
     ["version"],
-    "). Si lo inició por SSH una app de Vertex Code en otra máquina, esa app lo reinicia: quita o desconecta allí ese entorno SSH, o cierra esa app. Después detén el servidor y vuelve a abrir Vertex Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
+    "). Si lo inició por SSH una app de Vertex Code en otra máquina, esa app lo reinicia: quita o desconecta allí ese entorno SSH, o cierra esa app. Después detén el servidor y vuelve a abrir Vertex Code. También puedes definir otro ",
+    ["home"],
+    " y emparejarte con el servidor en ejecución."
   ],
-  "ced465c680b76749": [
-    "Otro servidor de Vertex Code (por ejemplo, `t3 serve` o uno iniciado por SSH) está usando este directorio de T3 (PID ",
+  "27228ce072f1a02e": [
+    "Otro servidor de Vertex Code (por ejemplo, `t3 serve` o uno iniciado por SSH) está usando este directorio de Vertex (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
-    "). Si lo inició por SSH una app de Vertex Code en otra máquina, esa app lo reinicia: quita o desconecta allí ese entorno SSH, o cierra esa app. Después detén el servidor y vuelve a abrir Vertex Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
+    "). Si lo inició por SSH una app de Vertex Code en otra máquina, esa app lo reinicia: quita o desconecta allí ese entorno SSH, o cierra esa app. Después detén el servidor y vuelve a abrir Vertex Code. También puedes definir otro ",
+    ["home"],
+    " y emparejarte con el servidor en ejecución."
   ],
   "8d0e24a49eef1cd1": "Comprueba el servidor de desarrollo y vuelve a intentarlo.",
   "84da4a267b180590": "Compila la app web en esta carpeta. La ventana se recarga cuando aparece index.html.",
@@ -220,8 +234,6 @@
   "d0e24bc088b596e9": "Explorar…",
   "823f1de841139edb": "Usa solo código de confianza.",
   "bcc8af7701664bbc": "Esta interfaz y sus futuras modificaciones pueden acceder a tus entornos conectados y ejecutar comandos con tus permisos.",
-  "913be9aaf7c9ef7c": "Úsala bajo tu responsabilidad. La responsabilidad de T3 Tools es limitada.",
-  "5b9857a9cd0e7a6f": "Términos de servicio",
   "da5fddb339325f89": "Guía de interfaces personalizadas",
   "cb27bf7770f47446": "Confiar y usar",
   "0b5b18ce5695dd0c": "Ha cambiado la identidad del servidor de la interfaz",

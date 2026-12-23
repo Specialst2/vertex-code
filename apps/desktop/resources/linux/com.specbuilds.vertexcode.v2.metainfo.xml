@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.specbuilds.vertexcode.v2</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT AND Apache-2.0</project_license>
+  <name>Vertex Code</name>
+  <summary>Desktop GUI for coding agents</summary>
+  <developer id="com.specbuilds">
+    <name>Spec Builds</name>
+  </developer>
+  <description>
+    <p>
+      Vertex Code is an open-source desktop app for coding agents. Work with your
+      existing agent subscriptions, review code changes, and run commands in
+      your projects.
+    </p>
+    <p>
+      Vertex Code is an independent, unofficial fork of the T3 Code source.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.specbuilds.VertexCode.desktop</launchable>
+  <icon type="stock">vertex-code</icon>
+  <provides>
+    <binary>vertex-code</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <url type="homepage">https://github.com/Specialst2/vertex-code</url>
+  <url type="bugtracker">https://github.com/Specialst2/vertex-code/issues</url>
+  <url type="vcs-browser">https://github.com/Specialst2/vertex-code</url>
+</component>

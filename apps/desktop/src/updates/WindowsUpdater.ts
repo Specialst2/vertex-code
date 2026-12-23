@@ -11,6 +11,7 @@ import {
   verifyWindowsFeed,
   windowsRelease,
 } from "@t3tools/shared/vertexUpdates";
+import type { NativeUpdater, VertexUpdateEvent } from "./VertexUpdater.ts";
 
 const channel = vertex.stage === "Labs" ? "labs" : "stable";
 const feed =
@@ -47,20 +48,26 @@ async function latest() {
   return verifyWindowsFeed(data.toString("utf8"), channel);
 }
 
-async function download(release: Release, file: string) {
+async function download(release: Release, file: string, progress: (percent: number) => void) {
   const body = await response(release.url, AbortSignal.timeout(15 * 60_000), true);
   if (!body) throw Error("Missing installer");
   const hash = createHash("sha256");
   let length = 0;
-  async function* checked() {
-    for await (const chunk of body!) {
+  let percent = 0;
+  async function* checked(stream: NonNullable<typeof body>) {
+    for await (const chunk of stream) {
       length += chunk.length;
       if (length > release.size) throw Error("Oversized installer");
       hash.update(chunk);
+      const next = Math.min(99, Math.floor((100 * length) / release.size));
+      if (next > percent) {
+        percent = next;
+        progress(percent);
+      }
       yield chunk;
     }
   }
-  await writeFile(file, checked(), { flag: "wx" });
+  await writeFile(file, checked(body), { flag: "wx" });
   if (length !== release.size || hash.digest("hex") !== release.sha256) {
     throw Error("Installer integrity check failed");
   }
@@ -68,8 +75,8 @@ async function download(release: Release, file: string) {
 
 // Electron's quit event is synchronous. Recheck the on-disk bytes at handoff,
 // including when several hours have passed since the original download.
-function installOnQuit(file: string, release: Release) {
-  if (statSync(file).size !== release.size) return;
+function withVerifiedInstaller(file: string, release: Release, use: () => void) {
+  if (statSync(file).size !== release.size) throw Error("Unexpected installer size");
   const fd = openSync(file, "r");
   try {
     const hash = createHash("sha256");
@@ -77,23 +84,22 @@ function installOnQuit(file: string, release: Release) {
     let length = 0;
     while (length < release.size) {
       const n = readSync(fd, buffer);
-      if (!n) return;
+      if (!n) throw Error("Incomplete installer");
       length += n;
       hash.update(buffer.subarray(0, n));
     }
-    if (length !== release.size || hash.digest("hex") !== release.sha256) return;
-    const child = spawn(file, ["/S", "--updated"], {
-      detached: true,
-      windowsHide: true,
-      stdio: "ignore",
-    });
-    child.on("error", () => {}).unref();
+    if (length !== release.size || hash.digest("hex") !== release.sha256) {
+      throw Error("Installer integrity check failed");
+    }
+    use();
   } finally {
     closeSync(fd);
   }
 }
 
-export async function startWindowsUpdater() {
+export async function startWindowsUpdater(
+  notify?: (event: VertexUpdateEvent) => void,
+): Promise<NativeUpdater> {
   if (!app.isPackaged || process.platform !== "win32" || process.arch !== "x64")
     throw Error("Unsupported Windows build");
   const current = windowsRelease(channel, app.getVersion());
@@ -104,12 +110,17 @@ export async function startWindowsUpdater() {
   }
   let queued: { release: Release; file: string } | undefined;
   let pending: Promise<string> | undefined;
+  let restarting = false;
   async function check() {
+    notify?.({ status: "checking" });
     const release = await latest();
     if (release && newerBuild(release.build, queued?.release.build ?? current.build)) {
       const file = join(dir, "setup-" + randomUUID() + ".exe");
       try {
-        await download(release, file);
+        const progress = (percent: number) =>
+          notify?.({ status: "downloading", version: release.version, percent });
+        progress(0);
+        await download(release, file, progress);
         if (queued) await unlink(queued.file).catch(() => {});
         queued = { release, file };
       } catch (error) {
@@ -117,16 +128,32 @@ export async function startWindowsUpdater() {
         throw error;
       }
     }
-    return queued
-      ? vertex.name + " " + queued.release.version + " will install when you quit."
-      : "No newer Windows release is available.";
+  }
+  function finishCheck(failed: boolean) {
+    // A listener may immediately request the visible build, even in this same turn.
+    pending = undefined;
+    notify?.(
+      queued
+        ? { status: "downloaded", version: queued.release.version }
+        : { status: failed ? "error" : "up-to-date" },
+    );
+    if (failed) return "Could not verify or download an update. Try again later.";
+    if (!queued) return "No newer Windows release is available.";
+    return (
+      vertex.name +
+      " " +
+      queued.release.version +
+      (notify
+        ? " is ready. Select Restart to update in the sidebar or quit to install."
+        : " will install when you quit.")
+    );
   }
   function run(manual = false) {
-    pending ??= check()
-      .catch(() => "Could not verify or download an update. Try again later.")
-      .finally(() => {
-        pending = undefined;
-      });
+    if (restarting) return;
+    pending ??= check().then(
+      () => finishCheck(false),
+      () => finishCheck(true),
+    );
     if (manual)
       void pending.then((message) => dialog.showMessageBox({ title: vertex.name, message }));
   }
@@ -137,11 +164,39 @@ export async function startWindowsUpdater() {
     clearInterval(hourly);
     if (queued && code === 0) {
       try {
-        installOnQuit(queued.file, queued.release);
+        const { file, release } = queued;
+        withVerifiedInstaller(file, release, () => {
+          // NSIS honors --force-run even with runAfterFinish disabled. A plain quit stays closed.
+          const args = restarting ? ["/S", "--updated", "--force-run"] : ["/S", "--updated"];
+          const child = spawn(file, args, {
+            detached: true,
+            windowsHide: true,
+            stdio: "ignore",
+          });
+          child.on("error", () => {}).unref();
+        });
       } catch {
         /* Retry on next launch. */
       }
     }
   });
-  return () => run(true);
+  const checkManually: NativeUpdater["check"] = (source) => run(!notify || source === "menu");
+  if (!notify) return { check: checkManually };
+  return {
+    check: checkManually,
+    prepareRestart(version) {
+      if (restarting || pending || !queued || queued.release.version !== version) return null;
+      // A cleaner or antivirus may have removed the download. Keep the app open if so.
+      try {
+        withVerifiedInstaller(queued.file, queued.release, () => {
+          restarting = true;
+        });
+      } catch (error) {
+        void unlink(queued.file).catch(() => {});
+        queued = undefined;
+        throw error;
+      }
+      return () => app.quit();
+    },
+  };
 }

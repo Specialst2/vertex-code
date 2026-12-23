@@ -24,9 +24,9 @@ interface RecordedRegistration {
 }
 
 const ICON_BYTES = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-const HANDLER_PATH = "/home/alice/.local/share/com.t3tools.T3Code/open-url";
+const HANDLER_PATH = "/home/alice/.local/share/com.specbuilds.VertexCode/open-url";
 const CURRENT_HANDLER = DesktopLinuxUrlHandler.renderAppImageUrlHandler({
-  appImagePath: "/home/alice/Applications/T3-Code.AppImage",
+  appImagePath: "/home/alice/Applications/Vertex-Code.AppImage",
   executablePath: process.execPath,
   pid: process.pid,
   t3Home: Option.none(),
@@ -37,11 +37,11 @@ const makeEnvironment = (path: Path.Path, overrides: Record<string, unknown> = {
     platform: "linux",
     isPackaged: true,
     isDevelopment: false,
-    displayName: "T3 Code (Alpha)",
-    linuxDesktopEntryName: "com.t3tools.T3Code.desktop",
+    displayName: "Vertex Code",
+    linuxDesktopEntryName: "com.specbuilds.VertexCode.desktop",
     linuxApplicationsDir: "/home/alice/.local/share/applications",
     desktopLauncherPath: Option.none(),
-    appImagePath: Option.some("/home/alice/Applications/T3-Code.AppImage"),
+    appImagePath: Option.some("/home/alice/Applications/Vertex-Code.AppImage"),
     configuredT3Home: Option.none(),
     path,
     ...overrides,
@@ -201,15 +201,19 @@ const emptyRecording = (): RecordedRegistration => ({
 
 describe("DesktopLinuxUrlHandler", () => {
   it.each([
-    { from: "T3-Code-0.1.8-x86_64.AppImage", to: "T3-Code-x86_64.AppImage", restored: true },
-    { from: "T3-Code-x86_64.AppImage", to: "T3-Code-x86_64.AppImage", restored: false },
+    {
+      from: "Vertex-Code-0.1.8-x86_64.AppImage",
+      to: "Vertex-Code-x86_64.AppImage",
+      restored: true,
+    },
+    { from: "Vertex-Code-x86_64.AppImage", to: "Vertex-Code-x86_64.AppImage", restored: false },
   ])("finds the launch path an update from $from to $to removed", ({ from, to, restored }) => {
     for (const dir of ["/home/alice/Applications", '/home/al ice/My "100%" $Apps\\x']) {
       const previous = dir + "/" + from;
       const previousEntry = DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
-        displayName: "T3 Code (Beta)",
+        displayName: "Vertex Code",
         execTarget: previous,
-        scheme: "t3code",
+        scheme: "vertexcode",
       });
       assert.equal(
         DesktopLinuxUrlHandler.replacedVersionedAppImagePath({
@@ -233,10 +237,10 @@ describe("DesktopLinuxUrlHandler", () => {
         assert.equal(recorded.files.length, 1);
         assert.equal(
           recorded.files[0]?.path,
-          "/home/alice/.local/share/applications/com.t3tools.T3Code.desktop",
+          "/home/alice/.local/share/applications/com.specbuilds.VertexCode.desktop",
         );
         assert.include(recorded.files[0]?.content, `Exec=${HANDLER_PATH} %U`);
-        assert.include(recorded.files[0]?.content, "MimeType=x-scheme-handler/t3code;");
+        assert.include(recorded.files[0]?.content, "MimeType=x-scheme-handler/vertexcode;");
         assert.deepEqual(recorded.commands, [
           {
             command: "update-desktop-database",
@@ -244,7 +248,7 @@ describe("DesktopLinuxUrlHandler", () => {
           },
           {
             command: "xdg-mime",
-            args: ["default", "com.t3tools.T3Code.desktop", "x-scheme-handler/t3code"],
+            args: ["default", "com.specbuilds.VertexCode.desktop", "x-scheme-handler/vertexcode"],
           },
         ]);
       });
@@ -258,18 +262,18 @@ describe("DesktopLinuxUrlHandler", () => {
       yield* runRegister(recorded, { existingHandler: "" });
 
       assert.equal(recorded.files[0]?.content, CURRENT_HANDLER);
-      assert.notInclude(CURRENT_HANDLER, "T3CODE_HOME");
+      assert.notInclude(CURRENT_HANDLER, "VERTEX_CODE_HOME");
       assert.deepEqual(recorded.renames, [{ from: recorded.files[0]?.path, to: HANDLER_PATH }]);
       assert.include(recorded.files[1]?.content, `Exec=${HANDLER_PATH} %U`);
 
       const refreshed = emptyRecording();
       yield* runRegister(refreshed, {
         existingHandler: CURRENT_HANDLER,
-        environment: { configuredT3Home: Option.some("/home/alice/T3's $HOME") },
+        environment: { configuredT3Home: Option.some("/home/alice/Vertex's $HOME") },
       });
       assert.include(
         refreshed.files[0]?.content,
-        `[ -n "$T3CODE_HOME" ] || export T3CODE_HOME='/home/alice/T3'"'"'s $HOME'`,
+        `[ -n "$VERTEX_CODE_HOME" ] || export VERTEX_CODE_HOME='/home/alice/Vertex'"'"'s $HOME'`,
       );
       assert.deepEqual(refreshed.renames, [{ from: refreshed.files[0]?.path, to: HANDLER_PATH }]);
     });
@@ -284,10 +288,10 @@ describe("DesktopLinuxUrlHandler", () => {
       assert.include(
         recorded.files[0]?.content,
         DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
-          displayName: "T3 Code (Alpha)",
+          displayName: "Vertex Code",
           execTarget: process.execPath,
-          scheme: "t3code",
-          iconPath: "/home/alice/.local/share/icons/com.t3tools.T3Code.desktop.png",
+          scheme: "vertexcode",
+          iconPath: "/home/alice/.local/share/icons/com.specbuilds.VertexCode.desktop.png",
         }),
       );
     });
@@ -307,7 +311,8 @@ describe("DesktopLinuxUrlHandler", () => {
           module: "FileSystem",
           method: "writeFileString",
           description: "read-only filesystem",
-          pathOrDescriptor: "/home/alice/.local/share/applications/com.t3tools.T3Code.desktop",
+          pathOrDescriptor:
+            "/home/alice/.local/share/applications/com.specbuilds.VertexCode.desktop",
         }),
       });
 

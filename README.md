@@ -49,6 +49,18 @@ npm run dev
 
 Quit the development window before packaging. Each packaging command builds the current checkout. Run one at a time because both use the same intermediate files.
 
+## Custom frontends
+
+From the repository root, run `npm run dev:web`. In the desktop View menu, choose the custom frontend option and enter the local URL printed by the dev server. You can also choose a built web folder containing `index.html`. Only load code you trust. A custom frontend can use your connected environments and run commands with your permissions. Return to the bundled frontend from View.
+
+## Multiple accounts
+
+Use one account per provider when possible. Before adding another account, check which account is active and which workspace it can access. Sign-in sessions, model access and usage limits can differ between accounts. Follow your provider's terms for account and quota use.
+
+## Workflows
+
+Enable **Workflows** in Settings under Labs. Open Workflows from the command palette and start with the editor's template. A file registers a workflow by calling `Vertex.workflow` at the top level. Keep workflow files in the server's workflows folder and review them before running them. Existing files that use `T3.workflow` still work.
+
 ## Install and verify Windows builds
 
 The Code installer is under `release/` and the Labs installer is under `release/labs/`. Run the matching `*-win-x64.exe` for a per-user install with Desktop and Start menu shortcuts. The installers accept `/S` for silent installation. Default locations are `%LOCALAPPDATA%\Programs\vertex-code` and `%LOCALAPPDATA%\Programs\vertex-labs`. Each app has its own uninstaller.
@@ -71,7 +83,9 @@ Local Labs packages use build `0.1`. GitHub allocates published Labs builds as `
 
 Both apps check their own GitHub feed about once an hour while running. Choose **Check for Updates** from the app menu for an immediate check. Sparkle downloads verified builds and normally installs them on quit. Older copies without Sparkle need a one-time replacement using the matching app from `release/mac-arm64` or `release/labs/mac-arm64`. Development windows never update.
 
-On Windows the app reads its signed `stable-win-x64.json` or `labs-win-x64.json` feed from the `updates` branch. It verifies the channel's Ed25519 signature, product, platform and newer build before downloading the installer from GitHub Releases. It verifies the signed size and SHA-256 digest after download and again before installing on normal quit. The first Windows feed appears with the first dual-platform release for that channel. These installers have no Authenticode certificate. Windows may show an unknown publisher warning on a fresh download.
+On Windows, Vertex Labs checks about 30 seconds after launch and hourly after that. The sidebar shows download progress. Once the update is verified, click **Restart to update** in the sidebar or Settings to install it silently and reopen Labs. If local threads are running, Labs asks before interrupting them. A normal quit also installs a ready update and leaves the app closed. Older builds without the button can pick up this change on quit if they already support the signed Windows feed.
+
+The Windows app reads its signed `stable-win-x64.json` or `labs-win-x64.json` feed from the `updates` branch. It verifies the channel's Ed25519 signature, product, platform and newer build before downloading the installer from GitHub Releases. It verifies the signed size and SHA-256 digest after download, before a requested restart and again at installer handoff. The first Windows feed appears with the first dual-platform release for that channel. These installers have no Authenticode certificate. Windows may show an unknown publisher warning on a fresh download.
 
 On macOS each app verifies its own signed XML on the `updates` branch and the signed ZIP attached to its [GitHub release](https://github.com/Specialst2/vertex-code/releases). The `stable` and `labs` environments restrict the `VERTEX_UPDATE_KEY` secret to `main` and `labs` respectively. Keep separate Keychain backups. Never edit the signed feeds by hand. The signing job runs separately from the build. [Sparkle](https://sparkle-project.org/) and its license are bundled with the macOS app.
 

@@ -167,7 +167,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
   // This home's access settings reach no service, so only the service is shown.
   if (service.otherBaseDir !== undefined) {
     return [
-      `  ${"Service".padEnd(15)}installed for another T3 home · ${service.otherBaseDir}`,
+      `  ${"Service".padEnd(15)}installed for another Vertex home · ${service.otherBaseDir}`,
       "",
       `Pass \`${BootService.formatBootServiceBaseDirOption(service.otherBaseDir)}\` to manage it.`,
     ].join("\n");
@@ -187,7 +187,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
           [
             "Vertex Connect",
             setup.connect
-              ? "on · your T3 account"
+              ? "on · your linked account"
               : setup.connectRevoked
                 ? `off · link revoked. Run \`${hints.connect}\`.`
                 : "off",
@@ -485,7 +485,7 @@ export const upCommand = Command.make("up", {
   ...projectLocationFlags,
   connect: Flag.Boolean("connect").pipe(
     Flag.withDescription(
-      "Allow access through Vertex Connect with your T3 account. Turn off with --no-connect.",
+      "Allow access through Vertex Connect with your linked account. Turn off with --no-connect.",
     ),
     Flag.optional,
   ),

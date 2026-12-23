@@ -250,6 +250,23 @@ export function derivePendingUserInputs(
 
 export type TaskListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;
 
+export function taskListProgress(steps: TaskListPlan["steps"]) {
+  const done = steps.filter((step) => step.status === "completed").length;
+  const current =
+    steps.find((step) => step.status === "running") ??
+    steps.find((step) => step.status === "pending");
+  return { done, current };
+}
+
+// A task list can outlive its run in thread details. Only pin it while its reporter is active.
+export function activeTaskList(plan: TaskListPlan | null, activeRunId: RunId | null) {
+  return activeRunId !== null &&
+    plan !== null &&
+    (plan.reportedByRunId ?? plan.runId) === activeRunId
+    ? plan
+    : null;
+}
+
 const TASK_LIST_LIVE_RUN_STATUSES = new Set<OrchestrationV2RunStatus>([
   "preparing",
   "queued",
@@ -565,10 +582,7 @@ function projectedWorkEntry(
     }
     case "todo_list": {
       // Each todo update is a quiet row where the agent wrote it; it opens to every step.
-      const done = item.steps.filter((step) => step.status === "completed").length;
-      const current =
-        item.steps.find((step) => step.status === "running") ??
-        item.steps.find((step) => step.status === "pending");
+      const { done, current } = taskListProgress(item.steps);
       return {
         ...common,
         label: current

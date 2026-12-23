@@ -36,7 +36,7 @@ const hold = `T3.workflow("hold", { version: 1, payload: Schema.Struct({}), retu
   Effect.map(T3.wait("go", { returns: Schema.String }), (said) => Option.getOrElse(said, () => "nobody")),
 );
 `;
-const greet = (says: string) => `const { workflow } = T3;
+const greet = (says: string) => `const { workflow } = Vertex;
 workflow("greet", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
   Effect.succeed(${JSON.stringify(says)}),
 );
@@ -141,21 +141,14 @@ const setup = Effect.fn("setup")(function* (
   return { fileSystem, at, directory, made, runtime: Layer.effectContext(made) };
 });
 
-it.effect(
+it.live(
   "every file in the folder defines workflows, and a saved file is verified before it runs",
   () =>
     Effect.gen(function* () {
-      const changed = yield* Queue.unbounded<FileSystem.WatchEvent>();
-      const { fileSystem, at, runtime } = yield* setup({
-        wrap: (fileSystem) => ({
-          ...fileSystem,
-          watch: () => Stream.fromQueue(changed),
-        }),
-      });
+      // Exercise native file events in the temporary directory across workflow engine reloads.
+      const { fileSystem, at, runtime } = yield* setup();
       const writeOutside = (name: string, contents: string) =>
-        fileSystem
-          .writeFileString(at(name), contents)
-          .pipe(Effect.andThen(Queue.offer(changed, { _tag: "Update", path: at(name) })));
+        fileSystem.writeFileString(at(name), contents);
 
       yield* Effect.gen(function* () {
         const workflows = yield* Workflows.Workflows;
@@ -317,11 +310,7 @@ it.effect(
           (yield* workflows.list()).map((run) => run.runId),
           [held.runId, greeted.runId],
         );
-      }).pipe(
-        Effect.provide(runtime),
-        Effect.scoped,
-        Effect.raceFirst(Effect.forever(TestClock.adjust("1 second"))),
-      );
+      }).pipe(Effect.provide(runtime), Effect.scoped);
     }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 );
 
@@ -500,7 +489,7 @@ it.effect("a change held back by a run goes in once that run ends, with no furth
 // on a missing helper must count that helper as imported for its creation to be seen.
 it.live("a load that cannot find a helper counts it among the files it imports", () =>
   Effect.gen(function* () {
-    const { at, fileSystem } = yield* makeFolder();
+    const { at, fileSystem, path } = yield* makeFolder();
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     yield* fileSystem.writeFileString(
       at("demo.ts"),
@@ -546,8 +535,8 @@ it.live("a load that cannot find a helper counts it among the files it imports",
       stdout.trim(),
       JSON.stringify([
         "WorkflowDefinitionsLoadError",
-        ["helpers/value.ts"],
-        ["helpers/value.ts"],
+        [path.join("helpers", "value.ts")],
+        [path.join("helpers", "value.ts")],
         1,
       ]),
       stderr,

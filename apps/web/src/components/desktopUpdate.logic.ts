@@ -1,3 +1,4 @@
+import { vertexRepository, vertexReleaseTag } from "@t3tools/shared/vertexProduct";
 import { desktopTrackMismatchText } from "@t3tools/client-runtime/state/server";
 import type {
   DesktopBridge,
@@ -12,7 +13,6 @@ import { channelSwitchLabel } from "./sidebar/updateEverything.logic";
 
 export type DesktopUpdateButtonAction = "download" | "install" | "none";
 
-const DEFAULT_DESKTOP_RELEASE_REPOSITORY = "pingdotgg/t3code";
 const GITHUB_REPOSITORY_SEGMENT = /^[A-Za-z0-9._-]+$/u;
 
 function isValidRepositorySegment(value: string | undefined): value is string {
@@ -27,7 +27,7 @@ function desktopReleaseRepositoryUrl(repository: string | undefined): string {
   const releaseRepository =
     isValidRepositorySegment(owner) && isValidRepositorySegment(name) && extra.length === 0
       ? configuredRepository
-      : DEFAULT_DESKTOP_RELEASE_REPOSITORY;
+      : vertexRepository;
   return `https://github.com/${releaseRepository}/releases`;
 }
 
@@ -42,7 +42,7 @@ export function getDesktopUpdateReleaseUrl(
 ): string | null {
   const normalizedVersion = version?.trim();
   if (!normalizedVersion) return null;
-  return `${desktopReleaseRepositoryUrl(repository)}/tag/v${encodeURIComponent(normalizedVersion)}`;
+  return `${desktopReleaseRepositoryUrl(repository)}/tag/${encodeURIComponent(vertexReleaseTag(normalizedVersion))}`;
 }
 
 export function getDesktopUpdateReleaseHistoryUrl(
@@ -186,7 +186,12 @@ export function getDesktopUpdateButtonTooltip(
   }
   // Automatic installs need a reviewed switch. Manual notices already follow the saved track.
   const buildChannel = desktopUpdateChannelOf(state.currentVersion);
-  if (state.enabled && state.status === "up-to-date" && buildChannel !== state.channel) {
+  if (
+    !state.vertexChannel &&
+    state.enabled &&
+    state.status === "up-to-date" &&
+    buildChannel !== state.channel
+  ) {
     return resolve(
       msg`This ${{ build: channelSwitchLabel(buildChannel, resolve) }} build ignores ${{ track: channelSwitchLabel(state.channel, resolve) }} releases. Review the update track in Settings to finish the switch.`,
     );

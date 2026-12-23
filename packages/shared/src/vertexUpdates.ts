@@ -1,7 +1,7 @@
 import { verify } from "node:crypto";
-import { vertexProduct } from "./vertexProduct.ts";
+import { vertexProduct, vertexRepository as repository } from "./vertexProduct.ts";
 
-export const repository = "Specialst2/vertex-code";
+export { repository };
 // Public keys only. Each GitHub environment holds its own private seed.
 export const keys = {
   labs: "UgI5N/NO7PcZsWbPQ/9PcuRjUy8N6FGILcNqB4NDmS0=",

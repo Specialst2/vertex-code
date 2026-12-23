@@ -1,3 +1,4 @@
+import { vertex } from "@t3tools/shared/vertexProduct";
 import chatgptLogo from "./logos/chatgpt.png";
 import claudeLogo from "./logos/claude.png";
 import geminiLogo from "./logos/gemini.png";
@@ -54,7 +55,8 @@ export const MCP_APPS: readonly McpApp[] = [
     logo: pokeLogo,
     handoff: {
       kind: "open",
-      link: (url) => `https://poke.com/integrations/new?name=T3%20Code&url=${encoded(url)}`,
+      link: (url) =>
+        `https://poke.com/integrations/new?name=${encoded(vertex.name)}&url=${encoded(url)}`,
     },
     steps: [msg("Open poke.com/integrations/new."), msg("Paste the URL and add the integration.")],
     docs: "https://poke.com/docs/mcp-servers",
@@ -66,7 +68,7 @@ export const MCP_APPS: readonly McpApp[] = [
     handoff: {
       kind: "open",
       link: (url) =>
-        `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=T3%20Code&connectorUrl=${encoded(url)}`,
+        `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encoded(vertex.name)}&connectorUrl=${encoded(url)}`,
     },
     steps: [
       msg("In Claude, open Customize, then Connectors."),
@@ -147,8 +149,8 @@ export const MCP_APPS: readonly McpApp[] = [
       commands: (url) => [
         // Its MCP commands refuse to write while the Gateway runs.
         "openclaw gateway stop",
-        `openclaw mcp add t3code --url ${url} --transport streamable-http --auth oauth`,
-        "openclaw mcp login t3code",
+        `openclaw mcp add vertex --url ${url} --transport streamable-http --auth oauth`,
+        "openclaw mcp login vertex",
         "openclaw gateway start",
       ],
     },
@@ -168,12 +170,12 @@ export const MCP_APPS: readonly McpApp[] = [
       commands: (url) => [
         // `add` signs in on its first connection (30 s by default, too short to get a code);
         // `login` would clear that sign-in and need a second code.
-        `hermes mcp add t3code --url ${url} --auth oauth --connect-timeout 315`,
+        `hermes mcp add vertex --url ${url} --auth oauth --connect-timeout 315`,
       ],
     },
     steps: [
-      msg("Add t3code under mcp_servers in ~/.hermes/config.yaml, with the URL and auth: oauth."),
-      msg("Run hermes mcp login t3code."),
+      msg("Add vertex under mcp_servers in ~/.hermes/config.yaml, with the URL and auth: oauth."),
+      msg("Run hermes mcp login vertex."),
     ],
     note: msg("On a remote host, paste the final URL back when asked."),
     docs: "https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp",

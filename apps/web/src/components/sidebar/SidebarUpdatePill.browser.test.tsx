@@ -4,13 +4,15 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render, stubGlobal } from "../../../test/render";
-import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { confirmDialogsFor } from "../../confirmDialog";
+import { SidebarLabsUpdate, SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return {
     version: 0,
+    running: 0,
     isElectron: true,
     update: null as DesktopUpdateState | null,
     hasUpdates: false,
@@ -42,6 +44,7 @@ vi.mock("../../env", async (importOriginal) => ({
 vi.mock("./useUpdateEverything", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
+    useRunningLocalThreadCount: () => mocks.running,
     useUpdateEverything: () => {
       useSyncExternalStore(mocks.subscribe, () => mocks.version);
       return {
@@ -91,10 +94,69 @@ function setup(
   } = {},
 ) {
   mocks.isElectron = isElectron;
+  mocks.running = 0;
   mocks.update = update;
   mocks.hasUpdates = hasUpdates;
   mocks.rows = rows;
 }
+
+describe("Vertex Labs sidebar update", () => {
+  const version = "2.0.0-labs.1.42";
+  const ready: DesktopUpdateState = {
+    ...nightlyUpdate([]),
+    vertexChannel: "labs",
+    status: "downloaded",
+    currentVersion: "2.0.0-labs.0.1",
+    availableVersion: version,
+    downloadedVersion: version,
+    downloadPercent: 100,
+  };
+
+  it("shows progress and installs the displayed Labs version with one click", async () => {
+    const installUpdate = vi.fn(async () => ({ accepted: true, completed: true, state: ready }));
+    using _bridge = stubGlobal("desktopBridge", { installUpdate, onUpdateState: () => () => {} });
+    setup({ ...ready, status: "downloading", downloadedVersion: null, downloadPercent: 54 });
+    await using screen = await render(
+      <>
+        <SidebarLabsUpdate />
+        <SidebarUpdatePill />
+      </>,
+    );
+    await expect.element(screen.getByRole("button", { name: /54%/ })).toBeDisabled();
+    setup(ready);
+    mocks.notify();
+    await userEvent.click(screen.getByRole("button", { name: "Restart to update" }));
+    expect(installUpdate).toHaveBeenCalledExactlyOnceWith(version);
+  });
+
+  it("lets the user cancel before interrupting a running thread", async () => {
+    const installUpdate = vi.fn();
+    using _bridge = stubGlobal("desktopBridge", { installUpdate, onUpdateState: () => () => {} });
+    setup(ready);
+    mocks.running = 1;
+    const queue = confirmDialogsFor(window);
+    const unsubscribe = queue.subscribe(() => {});
+    try {
+      await using screen = await render(<SidebarLabsUpdate />);
+      await userEvent.click(screen.getByRole("button", { name: "Restart to update" }));
+      expect(queue.read()).toMatchObject({ status: "confirming", initialFocus: "cancel" });
+      queue.respond(queue.read(), false);
+      await expect.element(screen.getByRole("button", { name: "Restart to update" })).toBeEnabled();
+      expect(installUpdate).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("does not show a restart button for a current or stable build", async () => {
+    setup({ ...ready, vertexChannel: "stable" });
+    await using screen = await render(<SidebarLabsUpdate />);
+    expect(screen.container.querySelector("button")).toBeNull();
+    setup({ ...ready, status: "up-to-date", downloadedVersion: null, availableVersion: null });
+    await screen.rerender(<SidebarLabsUpdate />);
+    expect(screen.container.querySelector("button")).toBeNull();
+  });
+});
 
 describe("SidebarUpdatePill update everything", () => {
   it("checks this app too when it has no update on offer", async () => {

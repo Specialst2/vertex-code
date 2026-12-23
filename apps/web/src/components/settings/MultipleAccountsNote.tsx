@@ -1,3 +1,4 @@
+import { vertexRepositoryUrl } from "@t3tools/shared/vertexProduct";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
 import { T, Var } from "gt-react";
@@ -6,8 +7,7 @@ import { InfoIcon } from "lucide-react";
 import { serverEnvironment } from "../../state/server";
 import { Alert, AlertDescription } from "../ui/alert";
 
-const MULTIPLE_ACCOUNTS_FAQ_URL =
-  "https://github.com/pingdotgg/t3code/blob/main/docs/user/faq.md#can-i-add-a-bunch-of-accounts-for-one-provider";
+const MULTIPLE_ACCOUNTS_FAQ_URL = `${vertexRepositoryUrl}#multiple-accounts`;
 
 const PROVIDER_NAMES = new Map<string, string>([
   ["codex", "Codex"],

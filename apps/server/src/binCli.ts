@@ -192,7 +192,8 @@ function makeSubcommandEntries(
     },
     {
       name: "pair",
-      description: "Mint a pairing token for a running Vertex Code server and print it as a QR code.",
+      description:
+        "Mint a pairing token for a running Vertex Code server and print it as a QR code.",
       load: () => import("./cli/pair.ts").then((m) => m.pairCommand),
     },
     {
@@ -213,7 +214,7 @@ function makeSubcommandEntries(
     },
     {
       name: "browser",
-      description: "Open pages in T3's browser and set it up on this host.",
+      description: "Open pages in Vertex's browser and set it up on this host.",
       load: () => import("./cli/browser.ts").then((m) => m.browserCommand),
     },
     {
@@ -229,7 +230,7 @@ function makeSubcommandEntries(
     {
       name: "feedback",
       description:
-        "Send feedback about Vertex Code to the T3 team. Needs Agent feedback set to Automatic in Settings > Labs; to approve a report first, ask your agent in a thread.",
+        "Send feedback about Vertex Code to the feedback service. Needs Agent feedback set to Automatic in Settings > Labs; to approve a report first, ask your agent in a thread.",
       load: () => import("./cli/feedback.ts").then((m) => m.feedbackCommand),
     },
     {

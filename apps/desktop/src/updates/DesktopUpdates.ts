@@ -45,7 +45,7 @@ import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
-import { VertexUpdater } from "./VertexUpdater.ts";
+import { VertexUpdater, type NativeUpdater, type VertexUpdateEvent } from "./VertexUpdater.ts";
 import {
   normalizeDesktopUpdateReleaseNotes,
   releaseNotesOfOfferedVersion,
@@ -246,6 +246,7 @@ export class DesktopUpdates extends Context.Service<
     readonly install: Effect.Effect<DesktopUpdateActionResult>;
     readonly installPrepared: (
       expectedVersion: string,
+      source?: "local-ui",
     ) => Effect.Effect<DesktopPreparedUpdateInstallResult>;
   }
 >()("@t3tools/desktop/updates/DesktopUpdates") {}
@@ -436,7 +437,7 @@ export const make = Effect.gen(function* () {
     (environment.platform === "darwin" || environment.platform === "win32") &&
     environment.isPackaged &&
     !environment.isDevelopment;
-  let checkNative: (() => void) | undefined;
+  let nativeUpdater: NativeUpdater | undefined;
 
   const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
   const installRunningBackendsRef = yield* Ref.make<
@@ -532,7 +533,7 @@ export const make = Effect.gen(function* () {
 
   const resolveDisabledReason = Effect.sync(() => {
     if (packagedVertex) {
-      if (checkNative) return Option.none<string>();
+      if (nativeUpdater) return Option.none<string>();
       if (config.disableAutoUpdate)
         return Option.some("Automatic updates are disabled by T3CODE_DISABLE_AUTO_UPDATE.");
       return Option.some(policy.message ?? "The native updater is unavailable in this build.");
@@ -1511,6 +1512,83 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  const applyNativeEvent = Effect.fn("desktop.updates.applyNativeEvent")(function* (
+    event: VertexUpdateEvent,
+  ) {
+    const now = yield* currentIsoTimestamp;
+    yield* updateState((state) => {
+      switch (event.status) {
+        case "checking":
+          return reduceDesktopUpdateStateOnCheckStart(state, now);
+        case "up-to-date":
+          return reduceDesktopUpdateStateOnNoUpdate(state, now);
+        case "downloading":
+          return reduceDesktopUpdateStateOnDownloadProgress(
+            state.availableVersion === event.version
+              ? state
+              : reduceDesktopUpdateStateOnUpdateAvailable(state, event.version, now),
+            event.percent,
+          );
+        case "downloaded":
+          return reduceDesktopUpdateStateOnDownloadComplete(state, event.version);
+        case "error":
+          return reduceDesktopUpdateStateOnCheckFailure(
+            state,
+            "Could not verify or download an update. Try again later.",
+            now,
+          );
+      }
+    });
+  });
+
+  const restartNative = Effect.fn("desktop.updates.restartNative")(function* (
+    version: string,
+    source?: "local-ui",
+  ) {
+    const state = yield* Ref.get(updateStateRef);
+    const prepareRestart = nativeUpdater?.prepareRestart;
+    const refused = { accepted: false, completed: false, failed: false, state };
+    if (
+      source !== "local-ui" ||
+      state.vertexChannel !== "labs" ||
+      !prepareRestart ||
+      !state.enabled ||
+      state.status !== "downloaded" ||
+      state.downloadedVersion !== version ||
+      (yield* Ref.get(desktopState.quitting)) ||
+      !(yield* tryStartUpdateAction("install"))
+    )
+      return refused;
+    const result = yield* Effect.exit(
+      Effect.try({
+        try: () => prepareRestart(version),
+        catch: (cause) => new DesktopUpdateUnexpectedActionError({ action: "install", cause }),
+      }),
+    );
+    if (result._tag === "Failure") {
+      const next = yield* updateState((current) => ({
+        ...current,
+        status: "error",
+        errorContext: "install",
+        message: "Could not verify the installer. Check for updates to download it again.",
+        availableVersion: null,
+        downloadedVersion: null,
+        downloadPercent: null,
+        canRetry: true,
+      }));
+      yield* finishUpdateAction("install");
+      return { accepted: true, completed: false, failed: true, state: next };
+    }
+    if (result.value === null) {
+      yield* finishUpdateAction("install");
+      return { ...refused, state: yield* Ref.get(updateStateRef) };
+    }
+    yield* writeUpdateRestartMarker;
+    yield* writeUpdateInProgressMarker;
+    result.value();
+    return { accepted: true, completed: false, failed: false, state };
+  }, Effect.uninterruptible);
+
   return DesktopUpdates.of({
     getState: Ref.get(updateStateRef),
     isActionActive: activeUpdateAction.pipe(Effect.map(Option.isSome)),
@@ -1542,13 +1620,24 @@ export const make = Effect.gen(function* () {
             environment.resourcesPath,
             "../Frameworks/VertexUpdater.dylib",
           );
-          checkNative = yield* Effect.tryPromise(() => startVertexUpdater(path)).pipe(
+          const run = Effect.runPromiseWith(yield* Effect.context<never>());
+          const notify = (event: VertexUpdateEvent) => {
+            void run(applyNativeEvent(event));
+          };
+          nativeUpdater = yield* Effect.tryPromise({
+            try: () =>
+              startVertexUpdater(
+                path,
+                labs && environment.platform === "win32" ? notify : undefined,
+              ),
+            catch: (cause) => new DesktopUpdatePollerError({ poller: "startup", cause }),
+          }).pipe(
             Effect.catch(() =>
               logUpdaterWarning("Native updater failed to start").pipe(Effect.as(undefined)),
             ),
           );
         }
-        // Native UI handles the install. The backend cannot initiate it remotely.
+        // Only the local UI may restart a native build. Never advertise remote installation.
         yield* Ref.set(desktopState.canInstallUpdates, false);
         yield* setState({
           ...createBaseUpdateState("latest", yield* resolveDisabledReason, false, environment),
@@ -1743,9 +1832,9 @@ export const make = Effect.gen(function* () {
     ) {
       yield* Effect.annotateCurrentSpan({ reason });
       if (packagedVertex) {
-        const check = reason === "menu" || reason === "web-ui" ? checkNative : undefined;
-        check?.();
-        return { checked: check !== undefined, state: yield* Ref.get(updateStateRef) };
+        const local = reason === "menu" || reason === "web-ui";
+        if (local) nativeUpdater?.check(reason);
+        return { checked: local && !!nativeUpdater, state: yield* Ref.get(updateStateRef) };
       }
       if (!(yield* Ref.get(updaterConfiguredRef))) {
         return {
@@ -1770,9 +1859,12 @@ export const make = Effect.gen(function* () {
     install: installWithExpectedVersion().pipe(
       Effect.map(({ accepted, completed, state }) => ({ accepted, completed, state })),
     ),
-    installPrepared: Effect.fn("DesktopUpdates.installPrepared")(function (expectedVersion) {
-      return installWithExpectedVersion(expectedVersion);
-    }),
+    installPrepared: Effect.fn("DesktopUpdates.installPrepared")(
+      function (expectedVersion, source) {
+        if (packagedVertex) return restartNative(expectedVersion, source);
+        return installWithExpectedVersion(expectedVersion);
+      },
+    ),
   });
 });
 

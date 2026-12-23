@@ -1,6 +1,6 @@
 {
   "eb8939d7f18bd058": "Vertex Code failed to start",
-  "eb7a98801da6a8d7": "This T3 home is unavailable",
+  "c0f70c499369f378": "This Vertex home is unavailable",
   "a296e790f9a214aa": ["Switch to ", ["requestedApp"], "?"],
   "0ce4afa127b42905": [
     "Switching will close ",
@@ -44,14 +44,20 @@
   "1f0546c43b56fda7": "Vertex Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
   "c3833e8fb4e7d79b": "Falling back to the Windows backend so Vertex Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "f2fcf18e12c0e62e": "Another Vertex Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "f0c0472d40ded9c8": [
+  "ff1a62e7535fdd81": [
+    "Another Vertex Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's Vertex home to each command. Then reopen Vertex Code. You can also set a separate ",
+    ["home"],
+    " and pair with the running server."
+  ],
+  "ca222fb418e91a50": [
     "Another Vertex Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
     ["flag"],
-    "` to each command. Then reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` to each command. Then reopen Vertex Code. You can also set a separate ",
+    ["home"],
+    " and pair with the running server."
   ],
-  "da633553704329ef": [
-    "The Vertex Code background service is using this T3 home (PID ",
+  "baf2ad880e79821c": [
+    "The Vertex Code background service is using this Vertex home (PID ",
     ["pid"],
     ", port ",
     ["port"],
@@ -59,32 +65,40 @@
     ["version"],
     "). Stop it with `",
     ["command"],
-    "` and reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` and reopen Vertex Code. You can also set a separate ",
+    ["home"],
+    " and pair with the running server."
   ],
-  "8d2a42527fff502b": [
-    "The Vertex Code background service is using this T3 home (PID ",
+  "24c21763b9a9a646": [
+    "The Vertex Code background service is using this Vertex home (PID ",
     ["pid"],
     ", port ",
     ["port"],
     "). Stop it with `",
     ["command"],
-    "` and reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` and reopen Vertex Code. You can also set a separate ",
+    ["home"],
+    " and pair with the running server."
   ],
-  "57a607f86f2e172e": [
-    "Another Vertex Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
+  "4a9775916c27fb25": [
+    "Another Vertex Code server (for example `t3 serve`, or one started over SSH) is using this Vertex home (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). If a Vertex Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a Vertex Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Vertex Code. You can also set a separate ",
+    ["home"],
+    " and pair with the running server."
   ],
-  "ced465c680b76749": [
-    "Another Vertex Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
+  "27228ce072f1a02e": [
+    "Another Vertex Code server (for example `t3 serve`, or one started over SSH) is using this Vertex home (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). If a Vertex Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a Vertex Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Vertex Code. You can also set a separate ",
+    ["home"],
+    " and pair with the running server."
   ],
   "8d0e24a49eef1cd1": "Check the dev server, then try again.",
   "84da4a267b180590": "Build the web app into this folder. The window reloads when index.html appears.",
@@ -215,8 +229,6 @@
   "d0e24bc088b596e9": "Browse…",
   "823f1de841139edb": "Only use code you trust.",
   "bcc8af7701664bbc": "This frontend and future edits can access your connected environments and run commands with your permissions.",
-  "913be9aaf7c9ef7c": "Use at your own risk. T3 Tools’ liability is limited.",
-  "5b9857a9cd0e7a6f": "Terms of Service",
   "da5fddb339325f89": "Custom frontend guide",
   "cb27bf7770f47446": "Trust and Use",
   "0b5b18ce5695dd0c": "The frontend server identity has changed",

@@ -18,6 +18,13 @@ import { pickSourceRef } from "./TriageService.ts";
 
 const MAIN = "a1dc856ee61278d0199c36d4bcdef5fdea4d21fe\trefs/heads/main";
 
+it("resolves Vertex Labs versions to the published Labs tag", () => {
+  assert.deepEqual(pickSourceRef(`${MAIN}\n7027b1f\trefs/tags/labs-1.42\n`, "2.0.0-labs.1.42"), {
+    ref: "labs-1.42",
+    commit: "7027b1f",
+  });
+});
+
 it("clones the server's release tag, peeling annotated tags to their commit", () => {
   assert.deepEqual(pickSourceRef(`${MAIN}\n7027b1f\trefs/tags/v0.1.1\n`, "0.1.1"), {
     ref: "v0.1.1",

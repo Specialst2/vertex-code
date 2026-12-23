@@ -15,11 +15,26 @@ const app = join(resources, "app");
 const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
 assert.equal(manifest.name, product.slug);
 assert.equal(manifest.version, process.argv[3]);
-assert.ok(
-  readFileSync(join(app, "apps/server/dist/client/index.html"), "utf8").includes(
-    "<title>" + product.name + "</title>",
-  ),
-);
+const client = join(app, "apps/server/dist/client");
+const html = readFileSync(join(client, "index.html"), "utf8");
+assert.ok(html.includes("<title>" + product.name + "</title>"));
+assert.ok(html.includes('alt="' + product.name + '"'), "Wrong startup logo label");
+const webManifest = JSON.parse(readFileSync(join(client, "manifest.webmanifest"), "utf8"));
+assert.equal(webManifest.name, product.name);
+assert.equal(webManifest.short_name, product.name);
+for (const icon of webManifest.icons) assert.ok(existsSync(join(client, icon.src)), icon.src);
+if (product.stage === "Labs") {
+  assert.deepEqual(
+    readFileSync(join(client, "apple-touch-icon.png")),
+    readFileSync(join(resources, "icon.png")),
+  );
+}
+for (const notice of ["LICENSE", "LICENSE.upstream", "NOTICE", "TRADEMARK.md"]) {
+  assert.deepEqual(
+    readFileSync(join(app, notice)),
+    readFileSync(new URL("../" + notice, import.meta.url)),
+  );
+}
 for (const file of [
   "app/apps/server/dist/bin.mjs",
   "app/src-tauri/target/release/vertex-studio.exe",

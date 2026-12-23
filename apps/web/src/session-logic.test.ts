@@ -31,7 +31,9 @@ import {
   deriveTimelineEntriesFromVisibleTurnItemsWithState,
   deriveRevertTurnCountByUserMessageId,
   derivePhase,
+  activeTaskList,
   findLatestTaskList,
+  taskListProgress,
   isLatestRunSettled,
   selectMessageImageResources,
   type TimelineEntry,
@@ -1698,6 +1700,25 @@ describe("findLatestTaskList", () => {
 
   it("keeps the running step while its run is active", () => {
     expect(statuses("running")).toEqual(["completed", "running", "pending"]);
+  });
+
+  it("pins a checklist only for the run reporting it, including a continuation", () => {
+    const plan = withRun("running").plans[0]!;
+    const later = RunId.make("continued");
+    expect(activeTaskList(null, runId)).toBeNull();
+    expect(activeTaskList(plan, null)).toBeNull();
+    expect(activeTaskList(plan, runId)).toBe(plan);
+    expect(activeTaskList(plan, later)).toBeNull();
+    const resumed = { ...plan, reportedByRunId: later };
+    expect(activeTaskList(resumed, runId)).toBeNull();
+    expect(activeTaskList(resumed, later)).toBe(resumed);
+  });
+
+  it("prefers work in progress over earlier pending tasks and counts only completed tasks", () => {
+    const steps = withRun("running").plans[0]!.steps;
+    expect(taskListProgress([...steps].reverse())).toEqual({ done: 1, current: steps[1] });
+    expect(taskListProgress(steps.slice(2))).toEqual({ done: 0, current: steps[2] });
+    expect(taskListProgress(steps.slice(0, 1))).toEqual({ done: 1, current: undefined });
   });
 
   it("stops showing a step as running once its run has ended", () => {

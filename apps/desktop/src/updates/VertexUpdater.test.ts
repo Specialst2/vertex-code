@@ -17,9 +17,11 @@ describe("Vertex updater", () => {
         let checks = 0;
         const harness = makeHarness({
           platform,
-          startVertexUpdater: async () => () => {
-            checks++;
-          },
+          startVertexUpdater: async () => ({
+            check: () => {
+              checks++;
+            },
+          }),
           savedChannel: "nightly",
         });
         return Effect.scoped(
@@ -61,7 +63,7 @@ describe("Vertex updater", () => {
           ...options,
           startVertexUpdater: async () => {
             started = true;
-            return () => {};
+            return { check: () => {} };
           },
         });
         return Effect.scoped(

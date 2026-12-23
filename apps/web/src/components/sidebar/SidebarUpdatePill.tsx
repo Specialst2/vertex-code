@@ -60,7 +60,11 @@ import {
   saveUpdateEverythingResult,
   useUpdateEverythingRun,
 } from "./updateEverythingRun";
-import { type ReportLocalUpdateError, useUpdateEverything } from "./useUpdateEverything";
+import {
+  useRunningLocalThreadCount,
+  type ReportLocalUpdateError,
+  useUpdateEverything,
+} from "./useUpdateEverything";
 
 type SidebarUpdatePopoverChangeDetails = Parameters<
   NonNullable<ComponentProps<typeof Popover>["onOpenChange"]>
@@ -280,6 +284,76 @@ export function SidebarUpdatePill() {
   return <SidebarUpdateControl />;
 }
 
+export function SidebarLabsUpdate() {
+  const state = useDesktopUpdateState();
+  if (!isElectron || state?.vertexChannel !== "labs" || !state.enabled) return null;
+  if (state.status !== "downloading" && state.status !== "downloaded") return null;
+  return <LabsUpdateButton state={state} className="w-full" />;
+}
+
+export function LabsUpdateButton({
+  state,
+  className,
+}: {
+  state: DesktopUpdateState;
+  className?: string;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const running = useRunningLocalThreadCount();
+  const denied = managedUpdatesDenial(usePrimaryManagedPolicy(), messages);
+  const run = useUpdateEverythingRun();
+  const [pending, setPending] = useState(false);
+  const version = state.downloadedVersion;
+  const downloading = state.status === "downloading";
+  const detail = getDesktopUpdateButtonTooltip(state, messages);
+  const disabled = !version || downloading || pending || !!denied || run !== null;
+
+  const restart = async () => {
+    const bridge = window.desktopBridge;
+    if (!bridge || disabled || !version) return;
+    setPending(true);
+    try {
+      if (
+        running > 0 &&
+        !(await ensureLocalApi().dialogs.confirm(
+          gt`Restart Vertex Labs to update? This will interrupt running threads.`,
+          { initialFocus: "cancel" },
+        ))
+      )
+        return;
+      await installLocalUpdate(bridge, version);
+    } catch (error) {
+      toastUpdateError(
+        gt`Could not confirm update`,
+        thrownErrorMessage(error, messages) ?? gt`Update confirmation failed.`,
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <Button
+      size="sm-pill"
+      variant={downloading ? "outline" : "default"}
+      className={cn("min-w-0", className)}
+      title={denied ?? detail}
+      disabled={disabled}
+      onClick={() => void restart()}
+    >
+      {downloading ? (
+        <DesktopUpdateStatusIcon status="downloading" downloadPercent={state.downloadPercent} />
+      ) : (
+        <ArrowUpCircleIcon />
+      )}
+      <span className="truncate tabular-nums">
+        {downloading ? detail : pending ? gt`Restarting…` : <T>Restart to update</T>}
+      </span>
+    </Button>
+  );
+}
+
 function SidebarUpdateControl() {
   const state = useDesktopUpdateState();
   const gt = useGT();
@@ -314,8 +388,10 @@ function SidebarUpdateControl() {
     }
   }
 
-  const action = state ? resolveDesktopUpdateButtonAction(state) : "none";
-  const isDownloading = state?.status === "downloading";
+  // The signed Labs installer has its own action, separate from server and provider upgrades.
+  const labs = state?.vertexChannel === "labs";
+  const action = state && !labs ? resolveDesktopUpdateButtonAction(state) : "none";
+  const isDownloading = !labs && state?.status === "downloading";
   const localUpdateVersion =
     state && action !== "none" ? getDesktopUpdateDownloadedVersion(state) : null;
   // A ready installer stays on the version the user confirmed. Only a download refreshes the feed.

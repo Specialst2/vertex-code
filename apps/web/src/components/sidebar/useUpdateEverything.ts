@@ -20,6 +20,7 @@ import {
 } from "../ProviderUpdateLaunchNotification.logic";
 import { useProviderUpdates } from "../ProviderUpdatesAction";
 import { canUpdateServer, type ServerUpdateOutcome, useServerUpdate } from "../ServerUpdateAction";
+import { runningThreadCountAtom } from "./UpdateEverythingDialog";
 import {
   type ChannelSwitchRelease,
   closeFinishedUpdateRun,
@@ -58,6 +59,12 @@ export function isHostedByThisApp(
 }
 
 export type ReportLocalUpdateError = (title: string, description: string) => void;
+
+export function useRunningLocalThreadCount() {
+  const { environments } = useEnvironments();
+  const localIds = environments.filter(isHostedByThisApp).map(({ environmentId }) => environmentId);
+  return useAtomValue(runningThreadCountAtom(environmentIdsKey(localIds)));
+}
 
 const noRegistryLookupAtom = Atom.make(AsyncResult.initial<null>());
 

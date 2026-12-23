@@ -3,6 +3,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -18,7 +19,7 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { m } from "../i18n/messages.ts";
 import { BACKEND_QUIT_STOP_TIMEOUT } from "./DesktopBackendManager.ts";
 
-// The fields of the server's `server-runtime.json` that identify the owner of a T3 home.
+// The fields of the server's `server-runtime.json` that identify the owner of a Vertex home.
 const HomeOwnerRuntimeState = Schema.Struct({
   pid: Schema.Int,
   port: Schema.Int,
@@ -43,7 +44,7 @@ const isProcessAlive = (pid: number): boolean => {
 };
 
 /**
- * Whether a server holds the T3 home's ownership lock (an exclusive transaction on
+ * Whether a server holds the Vertex home's ownership lock (an exclusive transaction on
  * `server-owner.sqlite`). A read-only read is refused with SQLITE_BUSY only while it is held.
  */
 const isHomeOwnershipLocked = Effect.fn("DesktopHomeOwner.isHomeOwnershipLocked")(function* () {
@@ -85,7 +86,7 @@ export const awaitHomeOwnershipRelease = Effect.fn("DesktopHomeOwner.awaitHomeOw
   }),
 );
 
-/** The live server recorded as owning the desktop's T3 home. Only call once the ownership lock is known held: a live PID alone may be reused. */
+/** The live server recorded as owning the desktop's Vertex home. Only call once the ownership lock is known held: a live PID alone may be reused. */
 export const readLiveHomeOwner = Effect.fn("DesktopHomeOwner.readLiveHomeOwner")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -183,7 +184,10 @@ export const reclaimHomeFromSshServer = Effect.fn("DesktopHomeOwner.reclaimHomeF
       return false;
     }
 
-    yield* Effect.logInfo("stopping a server launched over SSH to use this T3 home", owner.value);
+    yield* Effect.logInfo(
+      "stopping a server launched over SSH to use this Vertex home",
+      owner.value,
+    );
     yield* Effect.try({
       try: () => process.kill(owner.value.pid, "SIGTERM"),
       catch: () => undefined,
@@ -206,7 +210,7 @@ export const reclaimHomeFromSshServer = Effect.fn("DesktopHomeOwner.reclaimHomeF
 );
 
 /**
- * Whether this app can own its T3 home: the lock frees within the release grace, or its owner is
+ * Whether this app can own its Vertex home: the lock frees within the release grace, or its owner is
  * reclaimable from SSH. Reclaim is retried because an SSH server may record itself while we wait.
  */
 export const awaitHomeAvailable = Effect.fn("DesktopHomeOwner.awaitHomeAvailable")(function* () {
@@ -221,21 +225,19 @@ export const awaitHomeAvailable = Effect.fn("DesktopHomeOwner.awaitHomeAvailable
 });
 
 /**
- * For a home whose owner is unknown. `baseDir` is the T3 home itself (not its `userdata`), or null
- * when the backend's home is not known here, as for a WSL distro without an absolute T3CODE_HOME.
+ * For a home whose owner is unknown. `baseDir` is the Vertex home itself (not its `userdata`), or null
+ * when the backend's home is not known here, as for a WSL distro without an absolute home override.
  */
 export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
   baseDir === null
     ? m(
-        msg(
-          "Another Vertex Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-        ),
+        msg`Another Vertex Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`t3 update\`. If the older launcher cannot update, run \`t3 service uninstall\` and optionally reinstall with \`t3 service install\` from a current CLI. Use \`npx t3@latest\` if \`t3\` is missing or outdated, and pass \`--base-dir\` with the service's Vertex home to each command. Then reopen Vertex Code. You can also set a separate ${{ home: vertex.homeVariable }} and pair with the running server.`,
       )
     : m(
-        msg`Another Vertex Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`t3 update\`. If the older launcher cannot update, run \`t3 service uninstall\` and optionally reinstall with \`t3 service install\` from a current CLI. Use \`npx t3@latest\` if \`t3\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+        msg`Another Vertex Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`t3 update\`. If the older launcher cannot update, run \`t3 service uninstall\` and optionally reinstall with \`t3 service install\` from a current CLI. Use \`npx t3@latest\` if \`t3\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen Vertex Code. You can also set a separate ${{ home: vertex.homeVariable }} and pair with the running server.`,
       );
 
-/** `baseDir` is the T3 home itself, not its `userdata` state directory. */
+/** `baseDir` is the Vertex home itself, not its `userdata` state directory. */
 export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
   const uninstallCommand = `t3 service uninstall --base-dir "${baseDir}"`;
   return Option.match(owner, {
@@ -249,18 +251,18 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: strin
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(
-              msg`The Vertex Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+              msg`The Vertex Code background service is using this Vertex home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Vertex Code. You can also set a separate ${{ home: vertex.homeVariable }} and pair with the running server.`,
             )
           : m(
-              msg`The Vertex Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+              msg`The Vertex Code background service is using this Vertex home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Vertex Code. You can also set a separate ${{ home: vertex.homeVariable }} and pair with the running server.`,
             );
       }
       return owner.serverVersion
         ? m(
-            msg`Another Vertex Code server (for example \`t3 serve\`, or one started over SSH) is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). If a Vertex Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+            msg`Another Vertex Code server (for example \`t3 serve\`, or one started over SSH) is using this Vertex home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). If a Vertex Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Vertex Code. You can also set a separate ${{ home: vertex.homeVariable }} and pair with the running server.`,
           )
         : m(
-            msg`Another Vertex Code server (for example \`t3 serve\`, or one started over SSH) is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). If a Vertex Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Vertex Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+            msg`Another Vertex Code server (for example \`t3 serve\`, or one started over SSH) is using this Vertex home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). If a Vertex Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Vertex Code. You can also set a separate ${{ home: vertex.homeVariable }} and pair with the running server.`,
           );
     },
   });

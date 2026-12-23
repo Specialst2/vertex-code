@@ -5,7 +5,9 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import {
+  NodeId,
   ORCHESTRATION_V2_WS_METHODS,
+  PlanId,
   ThreadId,
   WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
@@ -19,6 +21,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
+import appCss from "~/index.css?inline";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
@@ -30,6 +33,7 @@ import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRe
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
 import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
 import {
+  CODEX_PROVIDER,
   ENVIRONMENT_ID,
   PROJECT_ID,
   answerRpc,
@@ -38,6 +42,7 @@ import {
   rejectPendingCommand,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
 import { act, render, stubGlobal } from "../../test/render";
 
@@ -558,6 +563,93 @@ it("Enter on an empty prompt resumes an interrupted thread", async () => {
       expect.objectContaining({ manualContinuationOfRunId: interruptedRun.id }),
     ),
   );
+});
+
+it("shows live tasks by the composer and toggles usage details without sending", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  await page.viewport(1100, 780);
+  const history = threadWithHistory("progress", 1);
+  const run = { ...history.runs[0]!, status: "running" as const, completedAt: null };
+  const thread = {
+    ...history,
+    runs: [run],
+    plans: [
+      {
+        id: PlanId.make("progress-plan"),
+        threadId: history.id,
+        runId: run.id,
+        nodeId: NodeId.make("progress-node"),
+        kind: "todo_list",
+        status: "active",
+        explanation: "Update the workspace and verify the changes",
+        steps: [
+          { id: "1", text: "Inspect the existing controls", status: "completed" },
+          { id: "2", text: "Connect live updates", status: "completed" },
+          { id: "3", text: "Check keyboard navigation", status: "completed" },
+          { id: "4", text: "Test narrow windows", status: "running" },
+          { id: "5", text: "Review the results", status: "pending" },
+        ],
+      },
+    ],
+  } satisfies FakeThread;
+  using _environment = installFakeEnvironment([thread], {
+    providers: [
+      {
+        ...CODEX_PROVIDER,
+        usageLimits: {
+          checkedAt: CODEX_PROVIDER.checkedAt,
+          windows: [
+            { id: "primary", kind: "session", label: "5 hours", usedPercent: 13 },
+            { id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 76 },
+          ],
+        },
+      },
+    ],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  const container = document.createElement("div");
+  container.id = "root";
+  await using _app = await render(<AppRoot router={router} />, { router: false, container });
+  const list = page.getByRole("list", { name: "Tasks" });
+  await expect.element(list).toBeVisible();
+  expect(list.element().children).toHaveLength(5);
+  expect(list.element().querySelector('[aria-current="step"]')?.textContent).toContain(
+    "Test narrow windows",
+  );
+  const ring = page.getByRole("button", { name: "Weekly limit · 24% remaining" });
+  await expect.element(ring).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Stop generation" })).toBeVisible();
+  await userEvent.hover(ring);
+  await expect
+    .element(page.getByText("Weekly limit · 24% remaining"), { timeout: 2500 })
+    .toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Collapse tasks, 3 of 5 completed" }));
+  expect(list.query()).toBeNull();
+  const expand = page.getByRole("button", { name: "Expand tasks, 3 of 5 completed" });
+  expect(expand.element().textContent).toContain("Test narrow windows");
+  await userEvent.click(ring);
+  await expect.element(page.getByRole("button", { name: "Dismiss usage limits" })).toBeVisible();
+  await userEvent.click(ring);
+  await expect.element(expand).toBeVisible();
+  await userEvent.click(expand);
+  await expect.element(list).toBeVisible();
+  await page.viewport(820, 620);
+  await expect.element(ring).toBeVisible();
+  expect(list.element().getBoundingClientRect().bottom).toBeLessThan(
+    ring.element().getBoundingClientRect().top,
+  );
+  expect(dispatchedCommands().some((command) => command.type === "message.dispatch")).toBe(false);
 });
 
 it("Escape in the empty composer shows Stop as Stopping, like a click", async () => {

@@ -5,11 +5,11 @@ import { useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { type TaskListPlan } from "../../session-logic";
+import { taskListProgress, type TaskListPlan } from "../../session-logic";
 import { Button } from "../ui/button";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
-const STATUS_LABEL = {
+export const TASK_STATUS_LABEL = {
   pending: msg({ context: "task step that has not started" })`Pending`,
   running: msg("Running"),
   completed: msg("Completed"),
@@ -26,10 +26,7 @@ export function ThreadDetailsTasks({
   const gt = useGT();
   const m = useMessages();
   const [expanded, setExpanded] = useState(false);
-  const done = plan.steps.filter((step) => step.status === "completed").length;
-  const current =
-    plan.steps.find((step) => step.status === "running") ??
-    plan.steps.find((step) => step.status === "pending");
+  const { done, current } = taskListProgress(plan.steps);
   const count = (
     <span
       className={cn(
@@ -119,7 +116,7 @@ export function ThreadDetailsTasks({
                     : "text-muted-foreground",
               )}
             >
-              <span className="sr-only">{m(STATUS_LABEL[step.status])}: </span>
+              <span className="sr-only">{m(TASK_STATUS_LABEL[step.status])}: </span>
               {step.text}
             </span>
             {step.durationMs !== undefined ? (

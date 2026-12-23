@@ -205,6 +205,7 @@ import {
   derivePhase,
   deriveActiveWorkStartedAt,
   deriveCanInterruptRunningThread,
+  activeTaskList,
   findLatestTaskList,
   isLatestRunSettled,
   type TimelineEntry,
@@ -422,6 +423,8 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
+import { ComposerTaskProgress } from "./chat/ComposerTaskProgress";
+import { ComposerUsageRing } from "./chat/ComposerUsageRing";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
@@ -4135,6 +4138,7 @@ export default function ChatView(props: ChatViewProps) {
     worktreePath: detailsWorktreePath,
   } = activeThread;
   const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
+  const composerTasks = activeTaskList(detailsTaskList, activeRunningTurnId);
 
   const content = (
     <div
@@ -4437,6 +4441,13 @@ export default function ChatView(props: ChatViewProps) {
                         : undefined
                     }
                   >
+                    {composerTasks && composerMounted && !isDraftHeroState ? (
+                      <ComposerTaskProgress
+                        key={activeRunningTurnId}
+                        plan={composerTasks}
+                        hidden={!canRunThreadCommand || usageLimitsBanner !== null}
+                      />
+                    ) : null}
                     <ChildThreadApprovals threadRef={activeThreadRef} />
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
@@ -4550,6 +4561,24 @@ export default function ChatView(props: ChatViewProps) {
                                   usageLimitsOffered && usageLimitsKey !== null
                                     ? openUsageLimits
                                     : undefined
+                                }
+                                usageLimitControl={
+                                  usageLimitsOffered &&
+                                  usageLimitsKey !== null &&
+                                  activeProviderInstanceId &&
+                                  canRunThreadCommand &&
+                                  !multipleModelSelections ? (
+                                    <ComposerUsageRing
+                                      instanceId={activeProviderInstanceId}
+                                      model={activeUsageModel}
+                                      providers={providerStatuses}
+                                      sources={
+                                        serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES
+                                      }
+                                      expanded={usageLimitsBanner !== null}
+                                      onToggle={usageLimitsBanner?.onDismiss ?? openUsageLimits}
+                                    />
+                                  ) : null
                                 }
                                 environmentUnavailable={activeEnvironmentUnavailableState}
                                 activePendingApproval={activePendingApproval}
