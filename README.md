@@ -65,7 +65,7 @@ Enable **Workflows** in Settings under Labs. Open Workflows from the command pal
 
 The Code installer is under `release/` and the Labs installer is under `release/labs/`. Run the matching `*-win-x64.exe` for a per-user install with Desktop and Start menu shortcuts. The installers accept `/S` for silent installation. Default locations are `%LOCALAPPDATA%\Programs\vertex-code` and `%LOCALAPPDATA%\Programs\vertex-labs`. Each app has its own uninstaller.
 
-Run these checks on a local build before installation. Use the actual application version when checking a release. The smoke test starts a hidden renderer and a local backend with temporary state and Studio discovery off. It makes no model request.
+Run these checks on a local build before installation. The Windows Labs release job also runs the installer and checks the installed executable before signing the update. The smoke test uses temporary state, disables Studio discovery and makes no model request. It checks packaged dependencies, loads the hidden renderer and requires a live backend HTTP response. A failed backend start fails the test even if a retry succeeds.
 
 ```powershell
 node --test scripts/vertex-windows.test.mjs

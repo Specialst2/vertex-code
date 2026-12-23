@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   writeFileSync,
   rmSync,
 } from "node:fs";
@@ -14,6 +15,7 @@ import { vertexProduct } from "../packages/shared/src/vertexProduct.ts";
 import { checkSparkleCompatibility, unpackSparkle, updateSettings } from "./lib/vertex-updates.mjs";
 import { selectCliRuntimeExternalDependencies } from "./lib/cli-external-packages.ts";
 import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
+import { verifyWindowsRuntime } from "./lib/vertex-windows-runtime.mjs";
 
 const windows = process.platform === "win32" && process.arch === "x64";
 if (!windows && !(process.platform === "darwin" && process.arch === "arm64"))
@@ -32,6 +34,7 @@ const channel = process.env.VERTEX_CHANNEL;
 if (channel !== "stable" && channel !== "labs")
   throw Error("Run npm run desktop:build or npm run desktop:labs.");
 const labs = channel === "labs";
+const labsWindows = windows && labs;
 const product = vertexProduct(labs);
 const version = process.env.APP_VERSION || desktop.version;
 const build = process.env.VERTEX_BUILD_VERSION || (labs ? "0.1" : version);
@@ -163,6 +166,11 @@ try {
           artifactName: product.slug + "-" + version + "-win-x64.exe",
         },
         nsis: {
+          ...(labsWindows && {
+            include: resolve("scripts/vertex-labs-installer.nsh"),
+            // Put all resources in the main archive. Reserve customFiles_x64 for the final rename.
+            preCompressedFileExtensions: [],
+          }),
           oneClick: true,
           perMachine: false,
           allowElevation: false,
@@ -188,18 +196,34 @@ try {
       },
     }),
   );
-  execFileSync(
-    process.execPath,
-    [
-      resolve("apps/desktop/node_modules/electron-builder/cli.js"),
-      "--projectDir",
-      app,
-      ...(windows ? ["--win", "nsis", "--x64"] : ["--mac", "--arm64", "--dir"]),
-      "--publish",
-      "never",
-    ],
-    { stdio: "inherit", env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" } },
-  );
+  const buildApp = (...args) =>
+    execFileSync(
+      process.execPath,
+      [
+        resolve("apps/desktop/node_modules/electron-builder/cli.js"),
+        "--projectDir",
+        app,
+        ...args,
+        "--publish",
+        "never",
+      ],
+      { stdio: "inherit", env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" } },
+    );
+  if (labsWindows) {
+    buildApp("--win", "--x64", "--dir");
+    // NSIS copies the executable before resources/app/node_modules. A shortcut can
+    // otherwise start the backend in the middle of an update, even with /S.
+    const unpacked = join(output, "win-unpacked");
+    verifyWindowsRuntime(join(unpacked, "resources/app"));
+    const exe = join(unpacked, product.name + ".exe");
+    renameSync(exe, exe + ".pending");
+    try {
+      buildApp("--win", "nsis", "--x64", "--prepackaged", unpacked);
+    } finally {
+      renameSync(exe + ".pending", exe);
+    }
+  } else if (windows) buildApp("--win", "nsis", "--x64");
+  else buildApp("--mac", "--arm64", "--dir");
   if (sparkle) {
     const bundle = join(output, "mac-arm64", product.name + ".app");
     execFileSync("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", bundle], {

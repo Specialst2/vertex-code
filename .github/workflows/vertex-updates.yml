@@ -78,7 +78,14 @@ jobs:
         run: |
           $dir = if ($env:GITHUB_EVENT_NAME -eq 'push') { 'release/labs' } else { 'release' }
           $app = if ($env:GITHUB_EVENT_NAME -eq 'push') { 'Vertex Labs' } else { 'Vertex Code' }
-          node scripts/vertex-smoke.mjs "$dir/win-unpacked/$app.exe" $env:APP_VERSION
+          $exe = "$dir/win-unpacked/$app.exe"
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            $installer = Get-Item "$dir/vertex-labs-$env:APP_VERSION-win-x64.exe"
+            $setup = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+            if ($setup.ExitCode -ne 0) { throw "Labs installer failed ($($setup.ExitCode))" }
+            $exe = "$env:LOCALAPPDATA/Programs/vertex-labs/$app.exe"
+          }
+          node scripts/vertex-smoke.mjs $exe $env:APP_VERSION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item -Path "$dir/vertex-*-win-x64.exe" -Destination .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

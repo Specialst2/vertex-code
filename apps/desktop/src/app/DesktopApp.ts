@@ -1,3 +1,5 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Flush the hidden smoke result before Electron quits.
+import * as NodeFS from "node:fs";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Deferred from "effect/Deferred";
@@ -457,6 +459,7 @@ const startup = Effect.gen(function* () {
     const backend = yield* (yield* DesktopBackendPool.DesktopBackendPool).primary;
     const ready = backendStarted && (yield* backend.waitForReady(Duration.seconds(60)));
     if (ready) {
+      const first = yield* backend.snapshot;
       const window = yield* (yield* DesktopWindow.DesktopWindow).ensureMain;
       const origin = ElectronProtocol.getDesktopOrigin(false);
       for (let tick = 0; tick < 200 && !window.isDestroyed(); tick++) {
@@ -467,7 +470,23 @@ const startup = Effect.gen(function* () {
           !page.isCrashed() &&
           !window.isVisible()
         ) {
+          // The local child signals readiness on its control pipe. Also require a live
+          // HTTP response from the same process once the renderer has loaded.
+          const config = yield* backend.currentConfig;
+          if (Option.isNone(config) || Option.isNone(first.activePid)) break;
+          const healthy = yield* DesktopBackendManager.waitForHttpReady({
+            ...config.value,
+            timeout: Duration.seconds(5),
+          }).pipe(Effect.isSuccess);
+          const current = yield* backend.snapshot;
+          if (
+            !healthy ||
+            !current.ready ||
+            !Option.contains(current.activePid, first.activePid.value)
+          )
+            break;
           yield* logStartupInfo("Vertex hidden startup check passed");
+          NodeFS.writeSync(process.stdout.fd, "VERTEX_BACKEND_HTTP_READY\n");
           yield* electronApp.quit;
           return;
         }
