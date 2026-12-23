@@ -1,7 +1,10 @@
 import { execFile } from "node:child_process";
+import { dirname } from "node:path";
+import { studioBinary, studioEnvironment } from "@t3tools/shared/vertexStudioHost";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { DesktopEnvironment } from "../../app/DesktopEnvironment.ts";
+import { checkingStartup } from "../../app/VertexStartupCheck.ts";
 import { makeIpcMethod } from "../DesktopIpc.ts";
 import { STUDIO_COUNT_CHANNEL } from "../channels.ts";
 
@@ -16,7 +19,9 @@ function count(binary: string) {
       [],
       {
         timeout: 6000,
-        env: { HOME: process.env.HOME, PATH: "/usr/bin:/bin", TMPDIR: process.env.TMPDIR },
+        cwd: dirname(binary),
+        windowsHide: true,
+        env: studioEnvironment(process.platform, process.env),
       },
       (error, stdout) => {
         if (error) return resolve(-1);
@@ -41,10 +46,10 @@ export const getStudioCount = makeIpcMethod({
   payload: Schema.Void,
   result: Schema.Int,
   handler: Effect.fn("desktop.ipc.getStudioCount")(function* () {
+    if (checkingStartup) return -1;
     const env = yield* DesktopEnvironment;
-    if (env.platform !== "darwin") return -1;
-    return yield* Effect.promise(() =>
-      count(env.path.join(env.appRoot, "src-tauri/target/release/vertex-studio")),
-    );
+    const binary = studioBinary(env.appRoot, env.platform);
+    if (!binary) return -1;
+    return yield* Effect.promise(() => count(binary).catch(() => -1));
   }),
 });

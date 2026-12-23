@@ -1,9 +1,14 @@
 // The signing job never installs dependencies or runs the downloaded app.
 import { execFileSync } from "node:child_process";
-import { verify } from "node:crypto";
+import { createHash, verify } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { vertexProduct } from "../packages/shared/src/vertexProduct.ts";
+import {
+  verifyWindowsFeed,
+  windowsMessage,
+  windowsRelease,
+} from "../packages/shared/src/vertexUpdates.ts";
 import { makeSigner, repository, updateSettings } from "./lib/vertex-updates.mjs";
 
 const env = process.env;
@@ -25,6 +30,8 @@ const version = labs ? `${base}-labs.${build}` : build;
 const tag = labs ? "labs-" + build : "v" + version;
 const zip = `${product.slug}-${version}-mac-arm64.zip`;
 const feed = channel + ".xml";
+const windowsFeed = channel + "-win-x64.json";
+const installer = windowsRelease(channel, version).file;
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: "utf8" }).trim();
 
 function parseVersion(number) {
@@ -78,10 +85,62 @@ function currentFeed() {
   );
   if (head !== env.GITHUB_SHA)
     throw Error("Branch changed. Only its current head may be published.");
-  const file = JSON.parse(run("gh", "api", endpoint + "?ref=updates"));
+  const parent = run(
+    "gh",
+    "api",
+    "repos/" + repository + "/git/ref/heads/updates",
+    "--jq",
+    ".object.sha",
+  );
+  const file = JSON.parse(run("gh", "api", endpoint + "?ref=" + parent));
   const current = verifyFeed(Buffer.from(file.content, "base64").toString("utf8"));
   if (current) requireNewer(current);
-  return file.sha;
+  return parent;
+}
+
+function gitData(method, path, body) {
+  return JSON.parse(
+    execFileSync(
+      "gh",
+      ["api", "--method", method, "repos/" + repository + "/git/" + path, "--input", "-"],
+      { input: JSON.stringify(body), encoding: "utf8" },
+    ),
+  );
+}
+
+// Advance both signed feeds in one non-forced commit. If the other channel won
+// the race, the non-fast-forward update is refused instead of losing its files.
+function advanceFeeds(parent, title, xml, windows) {
+  const base = JSON.parse(run("gh", "api", "repos/" + repository + "/git/commits/" + parent));
+  const tree = gitData("POST", "trees", {
+    base_tree: base.tree.sha,
+    tree: [
+      [feed, xml],
+      [windowsFeed, windows],
+    ].map(([path, content]) => ({
+      path,
+      content,
+      mode: "100644",
+      type: "blob",
+    })),
+  });
+  const commit = gitData("POST", "commits", {
+    message: "Publish " + title,
+    tree: tree.sha,
+    parents: [parent],
+  });
+  gitData("PATCH", "refs/heads/updates", { sha: commit.sha, force: false });
+}
+
+function installerInfo() {
+  const bytes = readFileSync(installer);
+  if (bytes.toString("ascii", 0, 2) !== "MZ") throw Error("Missing Windows executable");
+  return windowsMessage(
+    channel,
+    version,
+    bytes.length,
+    createHash("sha256").update(bytes).digest("hex"),
+  );
 }
 
 switch (process.argv[2]) {
@@ -132,6 +191,14 @@ switch (process.argv[2]) {
 </rss>`;
     const signed = signer.feed(xml);
     if (verifyFeed(signed) !== build) throw Error("Unexpected signed version");
+    const message = installerInfo();
+    const windows = JSON.stringify({
+      message,
+      signature: signer.signature(Buffer.from(message)).toString("base64"),
+    });
+    if (verifyWindowsFeed(windows, channel).build !== build)
+      throw Error("Unexpected Windows build");
+    writeFileSync(windowsFeed, windows);
     writeFileSync(feed, signed);
     break;
   }
@@ -139,6 +206,12 @@ switch (process.argv[2]) {
     const sha = currentFeed();
     const xml = readFileSync(feed, "utf8");
     if (verifyFeed(xml) !== build) throw Error("Unexpected signed version");
+    const windows = readFileSync(windowsFeed, "utf8");
+    if (
+      verifyWindowsFeed(windows, channel).build !== build ||
+      JSON.parse(windows).message !== installerInfo()
+    )
+      throw Error("Unexpected Windows installer");
     const title = `${product.name} ${version}`;
     run(
       "gh",
@@ -146,6 +219,7 @@ switch (process.argv[2]) {
       "create",
       tag,
       zip,
+      installer,
       "--repo",
       repository,
       "--target",
@@ -153,24 +227,10 @@ switch (process.argv[2]) {
       "--title",
       title,
       "--notes",
-      `Apple Silicon macOS build from ${env.GITHUB_SHA}. Ad-hoc signed and not Apple notarized.`,
+      `Apple Silicon macOS and x64 Windows from ${env.GITHUB_SHA}. macOS is ad-hoc signed without notarization. Windows uses signed update metadata without Authenticode.`,
       ...(labs ? ["--prerelease", "--latest=false"] : ["--latest"]),
     );
-    run(
-      "gh",
-      "api",
-      "--method",
-      "PUT",
-      endpoint,
-      "-f",
-      "branch=updates",
-      "-f",
-      "sha=" + sha,
-      "-f",
-      "message=Publish " + title,
-      "-f",
-      "content=" + Buffer.from(xml).toString("base64"),
-    );
+    advanceFeeds(sha, title, xml, windows);
     console.log("Published", title);
     break;
   }

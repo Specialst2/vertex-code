@@ -4,6 +4,10 @@ import * as Context from "effect/Context";
 type StartUpdater = (path: string) => Promise<() => void>;
 
 async function start(path: string) {
+  if (process.platform === "win32") {
+    const { startWindowsUpdater } = await import("./WindowsUpdater.ts");
+    return startWindowsUpdater();
+  }
   const koffi = await import("koffi");
   const updater = koffi.load(path);
   const check = updater.func("void VertexCheckUpdates(void)");

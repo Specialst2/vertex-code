@@ -49,25 +49,19 @@ describe("DesktopEnvironment", () => {
     }
   });
 
-  it.effect("uses the packaged Windows server sidecar as the backend root", () =>
+  it.effect("resolves both Windows entry points inside the installed Vertex app", () =>
     Effect.gen(function* () {
       const environment = yield* makeEnvironment({
         platform: "win32",
         isPackaged: true,
-        appPath: "/install/resources/app.asar",
+        appPath: "/install/resources/app",
         resourcesPath: "/install/resources",
       });
 
-      assert.equal(environment.appRoot, "/install/resources/app.asar");
-      assert.equal(environment.serverRoot, "/install/resources/server.asar");
-      assert.equal(
-        environment.backendEntryPath,
-        "/install/resources/server.asar/apps/server/dist/bin.mjs",
-      );
-      assert.equal(
-        environment.clientAssetsDir,
-        "/install/resources/server.asar/apps/server/dist/client",
-      );
+      assert.equal(environment.appRoot, "/install/resources/app");
+      assert.equal(environment.serverRoot, environment.appRoot);
+      assert.equal(environment.backendEntryPath, "/install/resources/app/apps/server/dist/bin.mjs");
+      assert.equal(environment.clientAssetsDir, "/install/resources/app/apps/server/dist/client");
     }),
   );
 

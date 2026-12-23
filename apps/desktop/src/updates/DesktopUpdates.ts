@@ -431,9 +431,9 @@ export const make = Effect.gen(function* () {
   // Any user can set the mock flag, so it never replaces an administrator's update source.
   const mockUpdates = config.mockUpdates && policy.message === null;
   const startVertexUpdater = yield* VertexUpdater;
-  const packagedMac =
+  const packagedVertex =
     startVertexUpdater !== null &&
-    environment.platform === "darwin" &&
+    (environment.platform === "darwin" || environment.platform === "win32") &&
     environment.isPackaged &&
     !environment.isDevelopment;
   let checkNative: (() => void) | undefined;
@@ -531,7 +531,7 @@ export const make = Effect.gen(function* () {
     ));
 
   const resolveDisabledReason = Effect.sync(() => {
-    if (packagedMac) {
+    if (packagedVertex) {
       if (checkNative) return Option.none<string>();
       if (config.disableAutoUpdate)
         return Option.some("Automatic updates are disabled by T3CODE_DISABLE_AUTO_UPDATE.");
@@ -1529,7 +1529,7 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((state) => resolveStateDisabledReason(state.channel)),
     ),
     configure: Effect.gen(function* () {
-      if (packagedMac) {
+      if (packagedVertex) {
         const labs = vertex.stage === "Labs";
         // Only the host selects the feed. Never route these installs through electron-updater.
         if (
@@ -1674,7 +1674,7 @@ export const make = Effect.gen(function* () {
       options?: { readonly minimumVersion?: string | undefined },
     ) {
       yield* Effect.annotateCurrentSpan({ channel: nextChannel });
-      if (packagedMac) return yield* Ref.get(updateStateRef);
+      if (packagedVertex) return yield* Ref.get(updateStateRef);
       if (Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
@@ -1742,7 +1742,7 @@ export const make = Effect.gen(function* () {
       options?: { readonly allowDowngrade?: boolean },
     ) {
       yield* Effect.annotateCurrentSpan({ reason });
-      if (packagedMac) {
+      if (packagedVertex) {
         const check = reason === "menu" || reason === "web-ui" ? checkNative : undefined;
         check?.();
         return { checked: check !== undefined, state: yield* Ref.get(updateStateRef) };

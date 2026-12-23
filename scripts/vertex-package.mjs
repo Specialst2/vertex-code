@@ -15,8 +15,10 @@ import { checkSparkleCompatibility, unpackSparkle, updateSettings } from "./lib/
 import { selectCliRuntimeExternalDependencies } from "./lib/cli-external-packages.ts";
 import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
 
-if (process.platform !== "darwin" || process.arch !== "arm64")
-  throw Error("Run on an Apple Silicon Mac");
+const windows = process.platform === "win32" && process.arch === "x64";
+if (!windows && !(process.platform === "darwin" && process.arch === "arm64"))
+  throw Error("Run on x64 Windows or an Apple Silicon Mac");
+const suffix = windows ? ".exe" : "";
 const manifest = (dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
 execFileSync(process.execPath, ["scripts/notices.mjs"], { stdio: "inherit" });
 const desktop = manifest("apps/desktop");
@@ -72,8 +74,8 @@ function add(name, from, parent, optional = false) {
   }
 }
 try {
-  const sparkle = unpackSparkle(join(stage, "sparkle"));
-  checkSparkleCompatibility(sparkle);
+  const sparkle = windows ? null : unpackSparkle(join(stage, "sparkle"));
+  if (sparkle) checkSparkleCompatibility(sparkle);
   for (const name of Object.keys(selectDesktopRuntimeExternalDependencies(desktop.dependencies)))
     add(name, "apps/desktop", modules);
   for (const name of Object.keys(
@@ -83,7 +85,7 @@ try {
   for (const path of [
     "apps/desktop/dist-electron",
     "apps/server/dist",
-    "src-tauri/target/release/vertex-studio",
+    "src-tauri/target/release/vertex-studio" + suffix,
     "LICENSE",
     "LICENSE.upstream",
     "src-tauri/resources/THIRD_PARTY_NOTICES.txt",
@@ -108,16 +110,15 @@ try {
     { from: join(icons, "icon.png"), to: "icon.png" },
     { from: join(runtime, "LICENSE"), to: "LICENSE.electron" },
     { from: join(runtime, "LICENSES.chromium.html"), to: "LICENSES.chromium.html" },
-    { from: join(sparkle, "LICENSE"), to: "LICENSE.Sparkle" },
+    {
+      from: resolve("native/resource-monitor/target/release/t3-resource-monitor" + suffix),
+      to: "resource-monitor/t3-resource-monitor" + suffix,
+    },
   ];
-  for (const [from, to] of [
-    [
-      "native/resource-monitor/target/release/t3-resource-monitor",
-      "resource-monitor/t3-resource-monitor",
-    ],
-    ["native/apple-speech/build/arm64/t3-apple-speech", "apple-speech/t3-apple-speech"],
-  ]) {
-    if (existsSync(from)) resources.push({ from: resolve(from), to });
+  if (sparkle) {
+    resources.push({ from: join(sparkle, "LICENSE"), to: "LICENSE.Sparkle" });
+    const speech = resolve("native/apple-speech/build/arm64/t3-apple-speech");
+    if (existsSync(speech)) resources.push({ from: speech, to: "apple-speech/t3-apple-speech" });
   }
   writeFileSync(
     join(app, "package.json"),
@@ -142,6 +143,22 @@ try {
         extraResources: resources,
         electronFuses: { enableNodeCliInspectArguments: false, resetAdHocDarwinSignature: true },
         protocols: [{ name: product.name, schemes: [product.scheme] }],
+        win: {
+          target: "nsis",
+          icon: join(icons, "icon.png"),
+          executableName: product.name,
+          artifactName: product.slug + "-" + version + "-win-x64.exe",
+        },
+        nsis: {
+          oneClick: true,
+          perMachine: false,
+          allowElevation: false,
+          runAfterFinish: false,
+          createDesktopShortcut: true,
+          createStartMenuShortcut: true,
+          shortcutName: product.name,
+          deleteAppDataOnUninstall: false,
+        },
         mac: {
           identity: null,
           icon: join(icons, "icon.icns"),
@@ -159,46 +176,55 @@ try {
     }),
   );
   execFileSync(
-    resolve("apps/desktop/node_modules/.bin/electron-builder"),
-    ["--projectDir", app, "--mac", "--arm64", "--dir", "--publish", "never"],
+    process.execPath,
+    [
+      resolve("apps/desktop/node_modules/electron-builder/cli.js"),
+      "--projectDir",
+      app,
+      ...(windows ? ["--win", "nsis", "--x64"] : ["--mac", "--arm64", "--dir"]),
+      "--publish",
+      "never",
+    ],
     { stdio: "inherit", env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" } },
   );
-  const bundle = join(output, "mac-arm64", product.name + ".app");
-  execFileSync("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", bundle], {
-    stdio: "inherit",
-  });
-  // Keep the upstream signatures on Sparkle and its nested installer services.
-  const frameworks = join(bundle, "Contents/Frameworks");
-  const bridge = join(frameworks, "VertexUpdater.dylib");
-  execFileSync("ditto", [
-    join(sparkle, "Sparkle.framework"),
-    join(frameworks, "Sparkle.framework"),
-  ]);
-  execFileSync("xcrun", [
-    "clang",
-    "-arch",
-    "arm64",
-    "-mmacosx-version-min=12.0",
-    "-fobjc-arc",
-    "-dynamiclib",
-    "-framework",
-    "Cocoa",
-    "-F",
-    sparkle,
-    "-framework",
-    "Sparkle",
-    "-Wl,-rpath,@loader_path",
-    "-Wl,-install_name,@rpath/VertexUpdater.dylib",
-    "-o",
-    bridge,
-    "native/vertex-updater/VertexUpdater.m",
-  ]);
-  execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", bridge]);
-  execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", bundle]);
-  execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], {
-    stdio: "inherit",
-  });
-  console.log(bundle);
+  if (sparkle) {
+    const bundle = join(output, "mac-arm64", product.name + ".app");
+    execFileSync("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", bundle], {
+      stdio: "inherit",
+    });
+    // Keep the upstream signatures on Sparkle and its nested installer services.
+    const frameworks = join(bundle, "Contents/Frameworks");
+    const bridge = join(frameworks, "VertexUpdater.dylib");
+    execFileSync("ditto", [
+      join(sparkle, "Sparkle.framework"),
+      join(frameworks, "Sparkle.framework"),
+    ]);
+    execFileSync("xcrun", [
+      "clang",
+      "-arch",
+      "arm64",
+      "-mmacosx-version-min=12.0",
+      "-fobjc-arc",
+      "-dynamiclib",
+      "-framework",
+      "Cocoa",
+      "-F",
+      sparkle,
+      "-framework",
+      "Sparkle",
+      "-Wl,-rpath,@loader_path",
+      "-Wl,-install_name,@rpath/VertexUpdater.dylib",
+      "-o",
+      bridge,
+      "native/vertex-updater/VertexUpdater.m",
+    ]);
+    execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", bridge]);
+    execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", bundle]);
+    execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], {
+      stdio: "inherit",
+    });
+    console.log(bundle);
+  }
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
@@ -153,7 +154,20 @@ function downloadElectronRuntime(electronDir, version) {
       "-o",
       zipPath,
     ]);
-    if (hostPlatform === "darwin") {
+    const checksums = JSON.parse(
+      NodeFS.readFileSync(NodePath.join(electronDir, "checksums.json"), "utf8"),
+    );
+    if (
+      createHash("sha256").update(NodeFS.readFileSync(zipPath)).digest("hex") !==
+      checksums[NodePath.basename(zipPath)]
+    ) {
+      throw new Error("Electron archive checksum mismatch");
+    }
+    if (hostPlatform === "win32") {
+      const dist = NodePath.join(electronDir, "dist");
+      NodeFS.mkdirSync(dist, { recursive: true });
+      runChecked("tar.exe", ["-xf", zipPath, "-C", dist]);
+    } else if (hostPlatform === "darwin") {
       runChecked("ditto", ["-x", "-k", zipPath, NodePath.join(electronDir, "dist")]);
     } else {
       runChecked("python3", [

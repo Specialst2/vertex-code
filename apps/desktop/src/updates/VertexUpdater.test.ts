@@ -10,58 +10,71 @@ import { unmanagedUpdatePolicy } from "./DesktopUpdatePolicy.ts";
 import { makeHarness } from "./updatesTestHarness.ts";
 
 describe("Vertex updater", () => {
-  it.effect("pins the native channel and allows checks only from the app UI", () => {
-    let checks = 0;
-    const harness = makeHarness({
-      startVertexUpdater: async () => () => {
-        checks++;
+  for (const platform of ["darwin", "win32"] as const) {
+    it.effect(
+      "pins the native channel and allows checks only from the app UI on " + platform,
+      () => {
+        let checks = 0;
+        const harness = makeHarness({
+          platform,
+          startVertexUpdater: async () => () => {
+            checks++;
+          },
+          savedChannel: "nightly",
+        });
+        return Effect.scoped(
+          Effect.gen(function* () {
+            const updates = yield* DesktopUpdates;
+            yield* updates.configure;
+            const state = yield* updates.getState;
+            assert.isTrue(state.enabled);
+            assert.equal(
+              Schema.encodeSync(DesktopUpdateStateSchema)(state).vertexChannel,
+              "stable",
+            );
+            assert.deepEqual(yield* updates.setChannel("nightly"), state);
+            assert.isFalse(yield* Ref.get((yield* DesktopState).canInstallUpdates));
+            assert.isFalse((yield* updates.check("remote-update")).checked);
+            assert.isFalse((yield* updates.check("startup-recovery")).checked);
+            assert.isTrue((yield* updates.check("menu")).checked);
+            assert.isTrue((yield* updates.check("web-ui")).checked);
+            assert.equal(checks, 2);
+            assert.equal(harness.checkCount(), 0);
+            assert.deepEqual(harness.feedUrls(), []);
+          }),
+        ).pipe(Effect.provide(harness.layer));
       },
-      savedChannel: "nightly",
-    });
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates;
-        yield* updates.configure;
-        const state = yield* updates.getState;
-        assert.isTrue(state.enabled);
-        assert.equal(Schema.encodeSync(DesktopUpdateStateSchema)(state).vertexChannel, "stable");
-        assert.deepEqual(yield* updates.setChannel("nightly"), state);
-        assert.isFalse(yield* Ref.get((yield* DesktopState).canInstallUpdates));
-        assert.isFalse((yield* updates.check("remote-update")).checked);
-        assert.isFalse((yield* updates.check("startup-recovery")).checked);
-        assert.isTrue((yield* updates.check("menu")).checked);
-        assert.isTrue((yield* updates.check("web-ui")).checked);
-        assert.equal(checks, 2);
-        assert.equal(harness.checkCount(), 0);
-        assert.deepEqual(harness.feedUrls(), []);
-      }),
-    ).pipe(Effect.provide(harness.layer));
-  });
+    );
 
-  for (const [name, options] of [
-    ["an opt-out", { env: { T3CODE_DISABLE_AUTO_UPDATE: "true" } }],
-    ["a managed mirror", { policy: { ...unmanagedUpdatePolicy, feedUrl: "https://example.org" } }],
-    ["disabled updates", { policy: { ...unmanagedUpdatePolicy, mode: "off" } }],
-  ] as const) {
-    it.effect(`respects ${name} without falling back to another feed`, () => {
-      let started = false;
-      const harness = makeHarness({
-        ...options,
-        startVertexUpdater: async () => {
-          started = true;
-          return () => {};
-        },
+    for (const [name, options] of [
+      ["an opt-out", { env: { T3CODE_DISABLE_AUTO_UPDATE: "true" } }],
+      [
+        "a managed mirror",
+        { policy: { ...unmanagedUpdatePolicy, feedUrl: "https://example.org" } },
+      ],
+      ["disabled updates", { policy: { ...unmanagedUpdatePolicy, mode: "off" } }],
+    ] as const) {
+      it.effect(`respects ${name} without falling back to another feed on ${platform}`, () => {
+        let started = false;
+        const harness = makeHarness({
+          platform,
+          ...options,
+          startVertexUpdater: async () => {
+            started = true;
+            return () => {};
+          },
+        });
+        return Effect.scoped(
+          Effect.gen(function* () {
+            const updates = yield* DesktopUpdates;
+            yield* updates.configure;
+            assert.isFalse(started);
+            assert.isFalse((yield* updates.check("menu")).checked);
+            assert.equal((yield* updates.getState).status, "disabled");
+            assert.deepEqual(harness.feedUrls(), []);
+          }),
+        ).pipe(Effect.provide(harness.layer));
       });
-      return Effect.scoped(
-        Effect.gen(function* () {
-          const updates = yield* DesktopUpdates;
-          yield* updates.configure;
-          assert.isFalse(started);
-          assert.isFalse((yield* updates.check("menu")).checked);
-          assert.equal((yield* updates.getState).status, "disabled");
-          assert.deepEqual(harness.feedUrls(), []);
-        }),
-      ).pipe(Effect.provide(harness.layer));
-    });
+    }
   }
 });

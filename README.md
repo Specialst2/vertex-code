@@ -1,12 +1,12 @@
 # Vertex Code
 
-**Build beyond code.** An Apple Silicon desktop workspace by Spec Builds.
+**Build beyond code.** A desktop workspace for Apple Silicon macOS and x64 Windows by Spec Builds.
 
 Vertex Code is an **unofficial fork** based on the [T3 Code source, v0.1.17](https://github.com/pingdotgg/t3code/tree/7d83e0cad934e53da313b1e4e410695d9706669d). It is independent of T3 Tools, Inc., which does not sponsor, endorse, or maintain it. The upstream desktop, conversation, and server code retains its [MIT license](LICENSE.upstream) and [branding policy](TRADEMARK.md). Original Vertex contributions are [Apache-2.0](LICENSE). See [NOTICE](NOTICE).
 
 ## Choose an app
 
-| App | Branch | Purpose | Apple Silicon build |
+| App | Branch | Purpose | Local build on either platform |
 | --- | --- | --- | --- |
 | **Vertex Code** | `main` | Stable app for everyday work | `npm run desktop:build` |
 | **Vertex Labs** | `labs` | Purple icon for testing new features | `npm run desktop:labs` |
@@ -21,7 +21,7 @@ Both apps can run at the same time. Each has its own chats, settings, local serv
 4. Review the place name in chat. Accept read-only sharing for that turn. If several places are open, decline an unrelated place to see the next one. Review changes, screenshots, and playtests separately.
 5. Try the result in Studio. **Save a copy in Studio** when you want to keep it. Vertex does not save or publish places for you.
 
-For ordinary coding, choose a project and chat as usual. The desktop keeps the upstream conversations, model and reasoning controls, attachments, streaming activity, Git tools, and approval flow. Studio integration is specific to local Codex chats on this Mac.
+For ordinary coding, choose a project and chat as usual. The desktop keeps the upstream conversations, model and reasoning controls, attachments, streaming activity, Git tools, and approval flow. Studio integration is specific to local Codex chats on the same Windows PC or Mac as Studio.
 
 ## What Studio can do
 
@@ -34,7 +34,12 @@ Vertex selects relevant guidance from 14 development guides and builds a partial
 
 ## Run from source
 
-Use Apple Silicon macOS, Node 26.14, pnpm 12.26, Rust with Cargo on PATH, and the official [Codex CLI](https://developers.openai.com/codex/cli/). Install Roblox Studio in Applications for game work.
+Use Node 26.14.0, pnpm 12.26.0, Rust with Cargo on PATH, Git, and the official [Codex CLI](https://developers.openai.com/codex/cli/). Sign in locally on each machine. Install Studio on each machine you use for game work. The Windows helper uses Roblox's own launcher in `%LOCALAPPDATA%\Roblox\mcp.bat`.
+
+- On Apple Silicon macOS install Xcode and its command-line tools.
+- On x64 Windows install the MSVC Rust toolchain, Visual Studio C++ Build Tools and Windows SDK. From the checkout, run `. ./scripts/windows-env.ps1` in PowerShell. This uses an existing npm installation to put the pinned tools in the ignored `.vertex-tools` folder and adds them to this shell's PATH.
+
+On either computer, use the same feature branch. Before switching computers, commit and push your work. On the other machine, check for local changes, run `git fetch origin --prune`, switch to that branch, then run `git pull --ff-only`. Reinstall locked dependencies on each platform. The repository syncs source code. Local history, authentication and signing material stay on each computer.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -44,16 +49,32 @@ npm run dev
 
 Quit the development window before packaging. Each packaging command builds the current checkout. Run one at a time because both use the same intermediate files.
 
+## Install and verify Windows builds
+
+The Code installer is under `release/` and the Labs installer is under `release/labs/`. Run the matching `*-win-x64.exe` for a per-user install with Desktop and Start menu shortcuts. The installers accept `/S` for silent installation. Default locations are `%LOCALAPPDATA%\Programs\vertex-code` and `%LOCALAPPDATA%\Programs\vertex-labs`. Each app has its own uninstaller.
+
+Run these checks on a local build before installation. Use the actual application version when checking a release. The smoke test starts a hidden renderer and a local backend with temporary state and Studio discovery off. It makes no model request.
+
+```powershell
+node --test scripts/vertex-windows.test.mjs
+node scripts/vertex-smoke.mjs "release/win-unpacked/Vertex Code.exe" 2.0.0
+node scripts/vertex-smoke.mjs "release/labs/win-unpacked/Vertex Labs.exe" 2.0.0-labs.0.1
+```
+
+Local Labs packages use build `0.1`. GitHub allocates published Labs builds as `1.<workflow run number>`. A stable release uses the manual version as its build. Both platforms receive the same value. Local builds, tests and pushes to feature branches never advance that counter.
+
 ## Test in Labs and ship to Code
 
-1. Push to `labs`. A successful [Vertex updates](https://github.com/Specialst2/vertex-code/actions/workflows/vertex-updates.yml) run publishes an Apple Silicon prerelease for Vertex Labs. Only the current branch head can ship. Local edits and feature branches stay local to their builds.
+1. Push to `labs`. A successful [Vertex updates](https://github.com/Specialst2/vertex-code/actions/workflows/vertex-updates.yml) run publishes one Vertex Labs prerelease with an Apple Silicon ZIP and a Windows x64 installer after both builds and checks pass. Only the current branch head can ship. Local edits and feature branches stay local to their builds.
 2. [Compare Labs with stable](https://github.com/Specialst2/vertex-code/compare/main...labs) and merge the changes you want into `main`. Merging leaves installed copies of Vertex Code unchanged.
 3. To ship Vertex Code, open **Actions → Vertex updates → Run workflow**, select **main**, enter a higher stable version such as `2.0.1`, and run it. The workflow publishes the stable release and updates the stable feed. Merge fixes from `main` back into `labs`.
 
 Both apps check their own GitHub feed about once an hour while running. Choose **Check for Updates** from the app menu for an immediate check. Sparkle downloads verified builds and normally installs them on quit. Older copies without Sparkle need a one-time replacement using the matching app from `release/mac-arm64` or `release/labs/mac-arm64`. Development windows never update.
 
-Each app verifies its own signed XML on the `updates` branch and the signed ZIP attached to its [GitHub release](https://github.com/Specialst2/vertex-code/releases). The `stable` and `labs` environments restrict the `VERTEX_UPDATE_KEY` secret to `main` and `labs` respectively. Keep separate Keychain backups. Never edit the signed feeds by hand. The signing job runs separately from the build. [Sparkle](https://sparkle-project.org/) and its license are bundled with the macOS app.
+On Windows the app reads its signed `stable-win-x64.json` or `labs-win-x64.json` feed from the `updates` branch. It verifies the channel's Ed25519 signature, product, platform and newer build before downloading the installer from GitHub Releases. It verifies the signed size and SHA-256 digest after download and again before installing on normal quit. The first Windows feed appears with the first dual-platform release for that channel. These installers have no Authenticode certificate. Windows may show an unknown publisher warning on a fresh download.
+
+On macOS each app verifies its own signed XML on the `updates` branch and the signed ZIP attached to its [GitHub release](https://github.com/Specialst2/vertex-code/releases). The `stable` and `labs` environments restrict the `VERTEX_UPDATE_KEY` secret to `main` and `labs` respectively. Keep separate Keychain backups. Never edit the signed feeds by hand. The signing job runs separately from the build. [Sparkle](https://sparkle-project.org/) and its license are bundled with the macOS app.
 
 These apps are ad-hoc signed and lack Apple notarization. macOS may block a fresh install downloaded from GitHub. The development tools use the upstream workspace package names internally. Do not publish those packages.
 
-Stable keeps its existing `~/.vertex-code` data and `vertex-code-v2` browser profile after the Finder rename. Labs uses `~/.vertex-labs` and the `vertex-labs` profile. Browser profiles live under the macOS Application Support directory. V1 history is separate. The 0.7.0 source is preserved on branch `legacy/v1` and tag `vertex-v1-0.7.0`. Use a separate Git worktree for V1 to keep dependencies separate.
+Stable keeps its existing `~/.vertex-code` data and `vertex-code-v2` browser profile after the Finder rename. Labs uses `~/.vertex-labs` and the `vertex-labs` profile. Browser profiles live under the macOS Application Support directory or Windows `%APPDATA%`. Each app keeps its own `userdata/statev2.sqlite` under its home. V1 history is separate. The 0.7.0 source is preserved on branch `legacy/v1` and tag `vertex-v1-0.7.0`. Use a separate Git worktree for V1 to keep dependencies separate.

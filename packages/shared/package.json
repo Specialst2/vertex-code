@@ -4,6 +4,8 @@
   "type": "module",
   "exports": {
     "./vertexProduct": "./src/vertexProduct.ts",
+    "./vertexStudioHost": "./src/vertexStudioHost.ts",
+    "./vertexUpdates": "./src/vertexUpdates.ts",
     "./directoryEntries": "./src/directoryEntries.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {

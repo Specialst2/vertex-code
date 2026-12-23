@@ -1,6 +1,8 @@
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import { checkingStartup } from "./VertexStartupCheck.ts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -151,7 +153,7 @@ const handleFatalStartupError = Effect.fn("desktop.startup.handleFatalStartupErr
     ...(detail.length > 0 ? { detail } : {}),
   });
   const wasQuitting = yield* Ref.getAndSet(state.quitting, true);
-  if (!wasQuitting) {
+  if (!wasQuitting && !checkingStartup) {
     yield* electronDialog.showErrorBox(
       m(msg("Vertex Code failed to start")),
       `Stage: ${stage}\n${message}${detail}`,
@@ -451,6 +453,32 @@ const startup = Effect.gen(function* () {
   yield* applicationMenu.configure.pipe(
     Effect.ensuring(Deferred.succeed(languageReady, undefined)),
   );
+  if (checkingStartup) {
+    const backend = yield* (yield* DesktopBackendPool.DesktopBackendPool).primary;
+    const ready = backendStarted && (yield* backend.waitForReady(Duration.seconds(60)));
+    if (ready) {
+      const window = yield* (yield* DesktopWindow.DesktopWindow).ensureMain;
+      const origin = ElectronProtocol.getDesktopOrigin(false);
+      for (let tick = 0; tick < 200 && !window.isDestroyed(); tick++) {
+        const page = window.webContents;
+        if (
+          page.getURL().startsWith(origin + "/") &&
+          !page.isLoadingMainFrame() &&
+          !page.isCrashed() &&
+          !window.isVisible()
+        ) {
+          yield* logStartupInfo("Vertex hidden startup check passed");
+          yield* electronApp.quit;
+          return;
+        }
+        yield* Effect.sleep("100 millis");
+      }
+    }
+    yield* logStartupError("Vertex hidden startup check failed", { ready });
+    yield* stopAllPoolInstances();
+    yield* electronApp.exit(1);
+    return;
+  }
   // Portal identity is prepared pre-ready; MIME helpers must not gate the backend or window.
   yield* linuxUrlHandler.register.pipe(Effect.forkScoped);
   yield* bootstrap(backendStarted).pipe(

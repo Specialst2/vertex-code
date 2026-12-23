@@ -1,14 +1,15 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { studioBinary, studioEnvironment } from "@t3tools/shared/vertexStudioHost";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import type * as Codex from "effect-codex-app-server/schema";
 
 // Resolve only relative to the local server executable, never the user's project.
 const root = resolve(dirname(process.argv[1] ?? process.execPath), "../../..");
-const host = join(root, "src-tauri/target/release/vertex-studio");
-const available = process.platform === "darwin" && existsSync(host);
+const host = studioBinary(root, process.platform);
+const available = !!host && existsSync(host);
 const connect = "vertex_studio_connect";
 const edit = "vertex_studio_edit";
 const scene = "vertex_studio_scene";
@@ -42,12 +43,14 @@ const invoke = <T>(request: object) =>
   Effect.tryPromise({
     try: () =>
       new Promise<T>((resolve, reject) => {
+        if (!host) return reject("Studio is unavailable.");
         const child = execFile(
           host,
           [],
           {
             cwd: dirname(host),
-            env: { HOME: process.env.HOME, PATH: "/usr/bin:/bin", TMPDIR: process.env.TMPDIR },
+            windowsHide: true,
+            env: studioEnvironment(process.platform, process.env),
             maxBuffer: 8 * 1024 * 1024,
             timeout: 120_000,
           },
@@ -94,7 +97,7 @@ export const threadTools = () =>
 
 export const isRawStudio = (name: string, command?: unknown, args?: unknown) =>
   /roblox|studiomcp/i.test(name) ||
-  /StudioMCP|RobloxStudio|Roblox[/\\]mcp\.bat/i.test(JSON.stringify([command, args]));
+  /StudioMCP|RobloxStudio|Roblox[/\\]+mcp\.bat/i.test(JSON.stringify([command, args]));
 
 type Grant = { place?: Place; refused?: boolean; calls: Set<string> };
 const grants = new WeakMap<object, Grant>();
