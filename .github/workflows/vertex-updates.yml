@@ -31,7 +31,11 @@ jobs:
     concurrency:
       group: vertex-${{ matrix.task }}-${{ github.event_name }}
       cancel-in-progress: ${{ github.event_name == 'push' }}
-    runs-on: ${{ matrix.task == 'package' && 'macos-15' || matrix.task == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    # Try another Apple Silicon image for Labs. Keep macOS 15 for retries and stable releases.
+    runs-on: >-
+      ${{ matrix.task == 'package' && github.event_name == 'push' && github.run_attempt == '1' && 'macos-26' ||
+          matrix.task == 'package' && 'macos-15' ||
+          matrix.task == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
