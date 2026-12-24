@@ -8,14 +8,18 @@ import { createModelCapabilities } from "@t3tools/shared/model";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
 import { act, render } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { PortalContainerContext } from "../ui/portal-container";
-import { ComposerEffortColumn, describeComposerEffort } from "./ComposerModelEffort";
+import {
+  ComposerEffortColumn,
+  ComposerPickerFooter,
+  describeComposerEffort,
+} from "./ComposerModelEffort";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
 // Shaped like Devin over ACP: its session mode comes first, and its reasoning id is its own.
@@ -78,6 +82,72 @@ function traitsInput(
     onModelOptionsChange,
   };
 }
+
+function SpeedFooter({ toggle }: { toggle: boolean }) {
+  const [options, setOptions] = useState<ReadonlyArray<ProviderOptionSelection>>([]);
+  const traits = traitsInput(options, (next) => setOptions(next ?? []));
+  const capabilities = createModelCapabilities({
+    optionDescriptors: [
+      toggle
+        ? { id: "fastMode", label: "Speed", type: "boolean", currentValue: false }
+        : {
+            id: "serviceTier",
+            label: "Speed",
+            type: "select",
+            currentValue: "default",
+            options: [
+              { id: "default", label: "Standard" },
+              { id: "fast", label: "Fast", description: "Faster responses" },
+            ],
+          },
+    ],
+  });
+  return (
+    <ComposerPickerFooter
+      traits={{ ...traits, models: [{ ...models[0]!, capabilities }] }}
+      runtimeMode="approval-required"
+      runtimeModeOptions={[]}
+      onRuntimeModeChange={() => {}}
+    />
+  );
+}
+
+it.each(["no-preference", "reduce"])(
+  "tracks the selected speed with motion set to %s",
+  async (motion) => {
+    const session = cdp();
+    await session.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: motion }],
+    });
+    try {
+      await using screen = await render(<SpeedFooter toggle={motion === "reduce"} />, {
+        router: false,
+      });
+      const standard = screen.getByRole("radio", { name: "Standard" });
+      const fast = screen.getByRole("radio", { name: "Fast" });
+      const indicator = screen.container.querySelector<HTMLElement>("[data-speed-indicator]")!;
+      const aligned = (button: Element) => {
+        const highlight = indicator.getBoundingClientRect();
+        const target = button.getBoundingClientRect();
+        return (
+          Math.abs(highlight.left - target.left) < 1 && Math.abs(highlight.width - target.width) < 1
+        );
+      };
+      expect(aligned(standard.element())).toBe(true);
+      const transitions: string[] = [];
+      indicator.addEventListener("transitionrun", (event) => transitions.push(event.propertyName));
+      for (const option of [fast, standard]) {
+        await userEvent.click(option);
+        await expect.element(option).toHaveAttribute("aria-checked", "true");
+        await expect.poll(() => aligned(option.element())).toBe(true);
+      }
+      if (motion === "reduce") expect(transitions).toHaveLength(0);
+      else expect(transitions).toContain("left");
+    } finally {
+      await session.send("Emulation.setEmulatedMedia", { features: [] });
+    }
+  },
+);
 
 function Column() {
   const [options, setOptions] = useState<ReadonlyArray<ProviderOptionSelection>>([]);
