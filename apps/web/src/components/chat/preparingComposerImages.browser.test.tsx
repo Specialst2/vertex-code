@@ -3,11 +3,15 @@ import { expect, it, vi } from "vite-plus/test";
 import { createStore, type StoreApi, useStore } from "zustand";
 
 import { act, render } from "../../../test/render";
+import { DraftId } from "../../composerDraftStore";
+import { setStickyRuntimeMode } from "../../hooks/useStickyRuntimeMode";
 import {
   addPreparingComposerImages,
   cancelPreparingComposerImages,
+  holdComposerSend,
   removePreparingComposerImages,
   useSubmitAfterPreparingImages,
+  watchComposerSendEdits,
 } from "./preparingComposerImages";
 
 type QueueSubmit = ReturnType<typeof useSubmitAfterPreparingImages>;
@@ -45,6 +49,23 @@ function Probe(props: {
 function preparingImage(id: string) {
   return { id, name: `${id}.png`, file: new File(["png"], `${id}.png`), hidden: false };
 }
+
+it("stops pending sends when another chat changes permissions", async () => {
+  const draftId = DraftId.make("draft-permissions-wait");
+  using _cleanup = {
+    [Symbol.dispose]: () => {
+      cancelPreparingComposerImages(draftId);
+      setStickyRuntimeMode(null);
+    },
+  };
+  setStickyRuntimeMode("full-access");
+  addPreparingComposerImages(draftId, [preparingImage("pending")]);
+  const held = holdComposerSend(draftId);
+  const finishRouting = watchComposerSendEdits(draftId);
+  setStickyRuntimeMode("approval-required");
+  expect(finishRouting()).toBe("edited");
+  await expect(held).resolves.toEqual({ status: "cancelled" });
+});
 
 it("sends after pasted images finish compressing, with the compressed image in the draft", async () => {
   const target = "submit-after-preparing";

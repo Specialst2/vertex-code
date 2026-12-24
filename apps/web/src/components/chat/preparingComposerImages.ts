@@ -12,6 +12,7 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { subscribeStickyRuntimeMode } from "../../hooks/useStickyRuntimeMode";
 import { composerDraftContentChanged } from "./composerSend.logic";
 
 export interface PreparingComposerImage {
@@ -219,6 +220,9 @@ export function watchComposerSendEdits(
   const cancelGeneration = cancelGenerations.get(targetKey);
   let draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
   let changed = false;
+  const stopWatchingPermissions = subscribeStickyRuntimeMode(() => {
+    changed = true;
+  });
   const stopWatchingDraft = useComposerDraftStore.subscribe((state) => {
     const next = state.getComposerDraft(draftTarget);
     if (!preparedImagesJoiningDraft) {
@@ -238,6 +242,7 @@ export function watchComposerSendEdits(
   return () => {
     stopWatchingDraft();
     stopWatchingImages();
+    stopWatchingPermissions();
     if (cancelGenerations.get(targetKey) !== cancelGeneration) return "attachments-cancelled";
     return changed ? "edited" : "ready";
   };
@@ -261,6 +266,7 @@ export function holdComposerSend(
       heldSends.delete(targetKey);
       stopWatchingImages();
       stopWatchingDraft();
+      stopWatchingPermissions();
       useHeldSendStore.setState((state) => {
         const targetKeys = { ...state.targetKeys };
         delete targetKeys[targetKey];
@@ -269,6 +275,9 @@ export function holdComposerSend(
       resolve(result);
     };
     heldSends.set(targetKey, settle);
+    const stopWatchingPermissions = subscribeStickyRuntimeMode(() =>
+      settle({ status: "cancelled" }),
+    );
     const stopWatchingImages = usePreparingComposerImageStore.subscribe((state) => {
       if (state.byTargetKey[targetKey]) return;
       // Let joinPreparedImagesToDraft finish inserting compressed images in this tick first.

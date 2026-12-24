@@ -19,11 +19,13 @@ import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
+import appCss from "~/index.css?inline";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
 import { DraftId, readComposerDraftPrompt, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { setStickyRuntimeMode } from "~/hooks/useStickyRuntimeMode";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
@@ -143,6 +145,77 @@ it("a new draft does not load its reserved thread before the server lists it", a
     .filter((url) => url.includes(`/api/orchestration/threads/${threadId}/`));
   // A 404 here marks the thread deleted, and the view never loads it once the send creates it.
   expect(threadRequests).toEqual([]);
+});
+
+it("shares permission changes across existing chats and new drafts on the next send", async () => {
+  using stack = new DisposableStack();
+  stack.defer(() => setStickyRuntimeMode(null));
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const first = threadWithHistory("permissions-first", 1);
+  const second = threadWithHistory("permissions-second", 1);
+  using _environment = installFakeEnvironment([first, second], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${first.id}`] }),
+  );
+  await router.load();
+  const store = useComposerDraftStore.getState();
+  // A pick saved by an older version must not mask a later change in another chat.
+  store.setRuntimeMode(scopeThreadRef(ENVIRONMENT_ID, second.id), "auto-accept-edits");
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const permissions = (label: string) =>
+    page.getByRole("button", { name: `Permissions: ${label}`, exact: true });
+  await userEvent.click(permissions("Full access"));
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Auto", exact: true }));
+  await expect.element(permissions("Auto")).toBeVisible();
+
+  await router.navigate({ to: `/${ENVIRONMENT_ID}/${second.id}` });
+  await expect.element(page.getByText("Answer 0 for permissions-second.")).toBeVisible();
+  await expect.element(permissions("Auto")).toBeVisible();
+
+  const draftId = DraftId.make("draft-permissions");
+  store.setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+    threadId: ThreadId.make("thread-permissions"),
+  });
+  await router.navigate({ to: "/draft/$draftId", params: { draftId } });
+  await userEvent.click(permissions("Auto"));
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Supervised" }));
+  await expect.element(permissions("Supervised")).toBeVisible();
+
+  await router.navigate({ to: `/${ENVIRONMENT_ID}/${first.id}` });
+  await expect.element(page.getByText("Answer 0 for permissions-first.")).toBeVisible();
+  expect(dispatchedCommands().some((command) => command.type === "thread.runtime-mode.set")).toBe(
+    false,
+  );
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await insertText("Check this");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({
+        type: "thread.runtime-mode.set",
+        threadId: first.id,
+        runtimeMode: "approval-required",
+      }),
+    ),
+  );
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ type: "message.dispatch", threadId: first.id }),
+    ),
+  );
+
+  await router.navigate({ to: "/settings/threads" });
+  await userEvent.click(page.getByRole("button", { name: "Clear override for all chats" }));
+  await router.navigate({ to: `/${ENVIRONMENT_ID}/${second.id}` });
+  await expect.element(permissions("Auto-accept edits")).toBeVisible();
 });
 
 it("a first New worktree send reaches launch while Git status is pending", async () => {
