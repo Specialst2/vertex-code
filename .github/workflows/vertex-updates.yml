@@ -25,7 +25,8 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     concurrency:
       group: vertex-check-${{ github.event_name }}
-      cancel-in-progress: ${{ github.event_name == 'push' }}
+      # A retry of an older run must not cancel a newer build. Never interrupt publishing.
+      cancel-in-progress: &supersede ${{ github.event_name == 'push' && github.run_attempt == '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -40,6 +41,24 @@ jobs:
           package-manager-cache: false
       - &pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: ${{ github.event_name == 'push' }}
+          cache_dependency_path: |
+            package.json
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+      - &cache-electron
+        name: Cache Electron and electron-builder downloads
+        if: github.event_name == 'push'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: labs-electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/package.json', 'patches/app-builder-lib*.patch') }}
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
       - &install
         run: pnpm install --frozen-lockfile
       - run: npm run check
@@ -52,7 +71,7 @@ jobs:
     if: *allowed
     concurrency:
       group: vertex-windows-${{ github.event_name }}
-      cancel-in-progress: ${{ github.event_name == 'push' }}
+      cancel-in-progress: *supersede
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -65,11 +84,36 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - *pnpm
+      - *cache-electron
       - *install
       - *test-updates
       - run: npm test -- src/orchestration-v2/Adapters/VertexStudio.test.ts
         working-directory: apps/server
       - run: node --test scripts/vertex-windows.test.mjs
+      - &labs-package
+        name: Configure Labs packaging
+        if: github.event_name == 'push'
+        id: labs
+        shell: bash
+        run: |
+          echo "rust=$(rustc -V)" >> "$GITHUB_OUTPUT"
+          # The packager discards web source maps.
+          echo "T3CODE_WEB_SOURCEMAP=0" >> "$GITHUB_ENV"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            echo "ELECTRON_BUILDER_COMPRESSION_LEVEL=3" >> "$GITHUB_ENV"
+          fi
+      - &cache-native
+        name: Cache native build dependencies
+        if: github.event_name == 'push'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # Reuse dependency crates only. Cargo still builds both helpers from this checkout.
+          key: labs-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.labs.outputs.rust }}-${{ hashFiles('.cargo/config.toml', 'src-tauri/Cargo.*', 'native/resource-monitor/Cargo.*') }}
+          path: |
+            src-tauri/target/release/build/*
+            !src-tauri/target/release/build/vertex-studio
+            native/resource-monitor/target/release/build/*
+            !native/resource-monitor/target/release/build/t3-resource-monitor
       - run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
         env:
           NODE_OPTIONS: --max-old-space-size=5120
@@ -100,7 +144,7 @@ jobs:
     if: *allowed
     concurrency:
       group: vertex-package-${{ github.event_name }}
-      cancel-in-progress: ${{ github.event_name == 'push' }}
+      cancel-in-progress: *supersede
     runs-on: ${{ github.event_name == 'push' && github.run_attempt == '1' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 90
     env:
@@ -110,7 +154,10 @@ jobs:
       - *node
       - *prepare
       - *pnpm
+      - *cache-electron
       - *install
+      - *labs-package
+      - *cache-native
       - run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
         env:
           # Build the macOS 26 speech helper with the matching SDK.

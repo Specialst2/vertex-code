@@ -171,7 +171,8 @@ switch (process.argv[2]) {
       if (plist[key] !== value) throw Error("Unexpected " + key + " in bundle");
     }
     run("codesign", "--verify", "--deep", "--strict", app);
-    run("ditto", "-c", "-k", "--keepParent", "--sequesterRsrc", app, zip);
+    const compression = labs ? ["--zlibCompressionLevel", "3"] : [];
+    run("ditto", "-c", "-k", ...compression, "--keepParent", "--sequesterRsrc", app, zip);
     break;
   }
   case "sign": {

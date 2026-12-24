@@ -168,6 +168,8 @@ try {
         nsis: {
           ...(labsWindows && {
             include: resolve("scripts/vertex-labs-installer.nsh"),
+            // The signed Labs feed ships the full installer and never uses a block map.
+            differentialPackage: false,
             // Put all resources in the main archive. Reserve customFiles_x64 for the final rename.
             preCompressedFileExtensions: [],
           }),
