@@ -4,14 +4,14 @@
     <title>Vertex Labs</title>
     <sparkle:bundleIdentifier>com.specbuilds.vertexlabs</sparkle:bundleIdentifier>
     <item>
-      <title>Vertex Labs 2.0.0-labs.1.9</title>
-      <sparkle:version>1.9</sparkle:version>
-      <sparkle:shortVersionString>2.0.0-labs.1.9</sparkle:shortVersionString>
+      <title>Vertex Labs 2.0.0-labs.1.10</title>
+      <sparkle:version>1.10</sparkle:version>
+      <sparkle:shortVersionString>2.0.0-labs.1.10</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/Specialst2/vertex-code/releases/download/labs-1.9-mac/vertex-labs-2.0.0-labs.1.9-mac-arm64.zip" length="383231451" type="application/octet-stream" sparkle:edSignature="TrgR1QioRsZMldep4uciDHnoR6/Tv5vnhC8PeQZV7xsttg34wIqFvGThd+JBSR/JcCpbm+iXJqIQt34oYx6hAA=="/>
+      <enclosure url="https://github.com/Specialst2/vertex-code/releases/download/labs-1.10-mac/vertex-labs-2.0.0-labs.1.10-mac-arm64.zip" length="384389297" type="application/octet-stream" sparkle:edSignature="T+WuWaWeshbyd06oommXi5m6kHKTPq1GGaHEYklQLOIqGL5Jx74ostD/VnHiEsPZw1m1DLYQvShMrqKuyqwSAQ=="/>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 43szU4LATbvCbT9osZ4c7CXABUpm2OKL2+Ek7ALiqIiv8kHJRj1LUXfm8V8zxuRNSnI9gIpwPJtmLSVbF2YXCA==
-length: 839
+edSignature: f4sIOfM890sOETQsDYyYoRZNx7a6vT8QWHifpyd2gtumT5SghsVXF8qnjyz15hkewaFQrac7FIGO6s5HeJeQBQ==
+length: 844
 -->
