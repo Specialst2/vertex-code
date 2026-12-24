@@ -1,11 +1,17 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
-IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
     <title>Vertex Code</title>
     <sparkle:bundleIdentifier>com.specbuilds.vertexcode.v2</sparkle:bundleIdentifier>
+    <item>
+      <title>Vertex Code 2.0.1</title>
+      <sparkle:version>2.0.1</sparkle:version>
+      <sparkle:shortVersionString>2.0.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/Specialst2/vertex-code/releases/download/v2.0.1/vertex-code-2.0.1-mac-arm64.zip" length="364568797" type="application/octet-stream" sparkle:edSignature="xPt/N0S2C9J4SfeFKMZcGQV11C3YzNlH108UtW0kv7U75jHEpozkEpCDlwYWcFGBa9QhXucd+Boc2BPJBNLXCQ=="/>
+    </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: V3qYCLgUfyHuazjlIzFLjezyZmqFt654hMPwT07g6Rw26EubHExWud/sFgUEMFD1vMh+DnCvGkr+UzU8RNPoBg==
-length: 527
+edSignature: V0Xh/K+3MOYB1P7Qy8sQ0Bq9eN8DZMdMVJBxm3Ce/xea7Yn3cRhV+MwkRCqI792fKiFznXu6hKCnH4qbOubzAA==
+length: 811
 -->
