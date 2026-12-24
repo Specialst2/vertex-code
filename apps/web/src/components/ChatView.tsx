@@ -422,6 +422,7 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
+import { SidebarUsageRing } from "./sidebar/SidebarUsageRing";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
@@ -1809,6 +1810,8 @@ export default function ChatView(props: ChatViewProps) {
   });
   // Updating a queued message saves `/usage-limits` as its text.
   const usageLimitsOffered = providerOffersUsageLimits && !queuedRunEdit.isEditing;
+  const usageLimitsCommand =
+    usageLimitsOffered && usageLimitsKey !== null ? openUsageLimits : undefined;
   const {
     beginLocalDispatch,
     resetLocalDispatch,
@@ -2110,6 +2113,7 @@ export default function ChatView(props: ChatViewProps) {
     filesHead === null ? workspaceMutationId : `${workspaceMutationId ?? ""}:${filesHead}`;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const backgroundThread = use(BackgroundThreadContext);
+  const isMainChat = !embedded && !backgroundThread && !poppedOut;
   const ownerDocument = view.document;
   const scriptKeybindings =
     environmentById.get(environmentId)?.serverConfig?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS;
@@ -3448,7 +3452,7 @@ export default function ChatView(props: ChatViewProps) {
   // main window, so they are the main chat's.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to desktop bridge menu actions that toggle or close the right panel
   useEffect(() => {
-    if (embedded || backgroundThread || poppedOut) return;
+    if (!isMainChat) return;
     return window.desktopBridge?.onMenuAction((action) => {
       if (action === "rightPanel.toggle") toggleRightPanelStable();
       else if (action === "rightPanel.toggleMaximized") toggleRightPanelMaximizedStable();
@@ -3458,9 +3462,7 @@ export default function ChatView(props: ChatViewProps) {
       }
     });
   }, [
-    embedded,
-    backgroundThread,
-    poppedOut,
+    isMainChat,
     toggleRightPanelStable,
     toggleRightPanelMaximizedStable,
     closeActiveRightPanelSurfaceStable,
@@ -4137,6 +4139,8 @@ export default function ChatView(props: ChatViewProps) {
     worktreePath: detailsWorktreePath,
   } = activeThread;
   const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
+  const showSidebarUsage =
+    isMainChat && composerMounted && canRunThreadCommand && !multipleModelSelections;
 
   const content = (
     <div
@@ -4146,6 +4150,16 @@ export default function ChatView(props: ChatViewProps) {
       {embedded ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
       )}
+      {showSidebarUsage && usageLimitsCommand && activeProviderInstanceId ? (
+        <SidebarUsageRing
+          instanceId={activeProviderInstanceId}
+          model={activeUsageModel}
+          providers={providerStatuses}
+          sources={serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES}
+          expanded={usageLimitsBanner !== null}
+          onToggle={usageLimitsBanner?.onDismiss ?? usageLimitsCommand}
+        />
+      ) : null}
       {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       <div
         className={cn(
@@ -4548,11 +4562,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }
-                                onUsageLimitsCommand={
-                                  usageLimitsOffered && usageLimitsKey !== null
-                                    ? openUsageLimits
-                                    : undefined
-                                }
+                                onUsageLimitsCommand={usageLimitsCommand}
                                 environmentUnavailable={activeEnvironmentUnavailableState}
                                 activePendingApproval={activePendingApproval}
                                 pendingApprovals={pendingApprovals}
@@ -4954,9 +4964,7 @@ export default function ChatView(props: ChatViewProps) {
         onConfirm={onConfirmRevertStable}
       />
       {embedded ? null : <LinkPullRequestDialogHost />}
-      {embedded || backgroundThread || poppedOut ? null : (
-        <ThreadHandoffFollower shell={activeThreadShell} />
-      )}
+      {isMainChat ? <ThreadHandoffFollower shell={activeThreadShell} /> : null}
       <ThreadVisitWatermark threadRef={routeThreadRef} />
       <ExpandedImageDialogHost
         threadKey={routeThreadKey}

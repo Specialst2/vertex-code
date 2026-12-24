@@ -8,7 +8,12 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { poolSources, resolveThreadDetailsLimits } from "./ThreadDetailsUsage.logic";
+import {
+  sidebarLimitWindow,
+  poolSources,
+  resolveThreadDetailsLimits,
+  threadLimitBalance,
+} from "./ThreadDetailsUsage.logic";
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
 const checkedAt = "2026-10-30T11:59:00.000Z";
@@ -110,6 +115,53 @@ function shown(
     })),
   };
 }
+
+describe("sidebarLimitWindow", () => {
+  const week = { id: "seven_day", label: "Weekly", kind: "weekly", usedPercent: 76 } as const;
+  const session = limitsAt(12).windows[0]!;
+  const select = (limits: ServerProviderUsageLimits) =>
+    sidebarLimitWindow({ kind: "instance", limits }, claude, "claude-opus-4-6", now);
+
+  it("prefers a general week and keeps an exhausted allowance visible", () => {
+    const scoped = { ...week, id: "seven_day_opus", usedPercent: 9 };
+    const selected = select({ checkedAt, windows: [session, scoped, week] });
+    expect(selected).toBe(week);
+    expect(threadLimitBalance(selected!).left).toBe(24);
+    expect(threadLimitBalance(select(limitsAt(100))!).left).toBe(0);
+  });
+
+  it("falls back to a current session without showing unrelated or stale quotas", () => {
+    expect(
+      select({
+        checkedAt,
+        windows: [
+          { ...week, id: "seven_day_sonnet" },
+          { ...week, modelIds: ["other"] },
+          { ...week, resetsAt: checkedAt },
+          session,
+        ],
+      }),
+    ).toBe(session);
+    expect(select({ ...unsupported, windows: [week] })).toBeNull();
+    expect(select({ checkedAt, windows: [] })).toBeNull();
+    expect(sidebarLimitWindow(null, codex, null, now)).toBeNull();
+  });
+
+  it("does not use a different login's weekly quota", () => {
+    const other = {
+      ...claudeInstance({ checkedAt, windows: [week] }),
+      instanceId: ProviderInstanceId.make("other"),
+    };
+    const own = resolveThreadDetailsLimits(
+      instanceId,
+      null,
+      [other, claudeInstance(limitsAt(12))],
+      [],
+      now,
+    );
+    expect(sidebarLimitWindow(own, claude, null, now)?.id).toBe("five_hour");
+  });
+});
 
 describe("resolveThreadDetailsLimits", () => {
   it("pools only the accounts the hub routes the model to, even of another driver", () => {

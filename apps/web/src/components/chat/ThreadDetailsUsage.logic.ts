@@ -3,6 +3,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -12,7 +13,10 @@ import {
   displayLimitWindows,
   hubRoutes,
   instanceHubs,
+  planUsageWindows,
+  remainingPercent,
   sortUsageWindows,
+  windowLimitsModel,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -20,6 +24,58 @@ import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }
   | { readonly kind: "pool"; readonly windows: readonly LimitPoolWindow[] };
+
+export function threadLimitBalance(window: ServerProviderUsageWindow | LimitPoolWindow) {
+  const pool = "members" in window ? window : null;
+  const weeklyMembers =
+    pool?.kind === "weekly" && pool.columns.length > 1
+      ? pool.columns.filter((column) => column.window !== null)
+      : null;
+  // Match thread details: each reporting account counts once in a weekly pool.
+  const left = weeklyMembers?.length
+    ? Math.round(
+        100 -
+          weeklyMembers.reduce((sum, member) => sum + member.window.usedPercent, 0) /
+            weeklyMembers.length,
+      )
+    : pool
+      ? pool.remainingPercent
+      : remainingPercent(window);
+  return { pool, weeklyMembers, left };
+}
+
+/** Prefer the plan-wide week. A missing or expired reading is not an empty allowance. */
+export function sidebarLimitWindow(
+  resolved: ThreadDetailsLimits | null,
+  driver: ServerProvider["driver"],
+  model: string | null,
+  now: number,
+) {
+  if (!resolved || (resolved.kind === "instance" && limitsNotice(resolved.limits))) return null;
+  const windows =
+    resolved.kind === "pool" ? resolved.windows : planUsageWindows(driver, resolved.limits.windows);
+  const available = windows.filter((window) => {
+    if (!windowLimitsModel(window, model)) return false;
+    if ("members" in window) return true;
+    if (window.resetsAt && Date.parse(window.resetsAt) <= now) return false;
+    if (window.modelIds && (!model || !window.modelIds.includes(model))) return false;
+    if (window.providerIds && (!model || !window.providerIds.includes(model.split("/")[0] ?? "")))
+      return false;
+    return true;
+  });
+  return (
+    available.find(
+      (window) =>
+        window.kind === "weekly" &&
+        !window.id.startsWith("seven_day_") &&
+        !("modelIds" in window || "providerIds" in window),
+    ) ??
+    available.find((window) => window.kind === "weekly") ??
+    available.find((window) => window.kind === "session") ??
+    available[0] ??
+    null
+  );
+}
 
 // collectLimitAccounts keys its input by environment; the card reads one, so any id serves.
 const CARD_ENVIRONMENT = EnvironmentId.make("thread-details");

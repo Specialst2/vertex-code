@@ -32,6 +32,7 @@ import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRe
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
 import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
 import {
+  CODEX_PROVIDER,
   ENVIRONMENT_ID,
   PROJECT_ID,
   answerRpc,
@@ -631,6 +632,71 @@ it("Enter on an empty prompt resumes an interrupted thread", async () => {
       expect.objectContaining({ manualContinuationOfRunId: interruptedRun.id }),
     ),
   );
+});
+
+it("toggles usage from the sidebar footer without sending", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  await page.viewport(1100, 780);
+  const thread = threadWithHistory("usage", 1);
+  using _environment = installFakeEnvironment([thread], {
+    providers: [
+      {
+        ...CODEX_PROVIDER,
+        usageLimits: {
+          checkedAt: CODEX_PROVIDER.checkedAt,
+          windows: [
+            { id: "primary", kind: "session", label: "5 hours", usedPercent: 13 },
+            { id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 76 },
+          ],
+        },
+      },
+    ],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  const container = document.createElement("div");
+  container.id = "root";
+  await using _app = await render(<AppRoot router={router} />, { router: false, container });
+  const ring = page.getByRole("button", { name: "Weekly limit · 24% remaining" });
+  await expect.element(ring).toBeVisible();
+  const footer = ring.element().closest('[data-slot="sidebar-footer"]');
+  expect(footer).not.toBeNull();
+  expect(footer).toContainElement(
+    page.getByRole("button", { name: "Usage", exact: true }).element(),
+  );
+  await userEvent.hover(ring);
+  await expect
+    .element(page.getByText("Weekly limit · 24% remaining"), { timeout: 2500 })
+    .toBeVisible();
+  await userEvent.click(ring);
+  await expect.element(page.getByRole("button", { name: "Dismiss usage limits" })).toBeVisible();
+  await expect.element(ring).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(ring);
+  await expect.element(ring).toHaveAttribute("aria-expanded", "false");
+  await page.viewport(820, 620);
+  await expect.element(ring).toBeVisible();
+  expect(ring.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+    footer!.getBoundingClientRect().right,
+  );
+  await page.viewport(390, 780);
+  const workspace = container.querySelector('[data-slot="sidebar-wrapper"]');
+  await vi.waitFor(() => expect(workspace).toHaveAttribute("data-sidebar-state", "collapsed"));
+  await userEvent.click(page.getByRole("button", { name: "Toggle main sidebar" }));
+  await expect.element(ring).toBeVisible();
+  await userEvent.click(ring);
+  await vi.waitFor(() => expect(workspace).toHaveAttribute("data-sidebar-state", "collapsed"));
+  await expect.element(page.getByRole("button", { name: "Dismiss usage limits" })).toBeVisible();
+  expect(dispatchedCommands().some((command) => command.type === "message.dispatch")).toBe(false);
 });
 
 it("Escape in the empty composer shows Stop as Stopping, like a click", async () => {
