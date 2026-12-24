@@ -96,12 +96,21 @@ ${{ errorMessage: submission.errorMessage }}`,
 export async function submitCodexFeedback<E>(
   input: {
     readonly submission: CodexFeedbackSubmissionDetails;
+    readonly confirm: (message: string) => Promise<boolean | undefined>;
     readonly clearDraft: () => void;
     readonly onUpdate: (submission: CodexFeedbackSubmission) => void;
     readonly upload: () => Promise<AtomCommandResult<ProviderUploadFeedbackResult, E>>;
   },
   resolve: M = mSource,
-): Promise<AtomCommandResult<ProviderUploadFeedbackResult, E>> {
+): Promise<AtomCommandResult<ProviderUploadFeedbackResult, E> | undefined> {
+  const approved = await input.confirm(
+    resolve(
+      msg(
+        "Send feedback to OpenAI? Codex will upload your feedback, this thread’s ID and diagnostic logs. Logs may contain chat text, code and file paths.",
+      ),
+    ),
+  );
+  if (approved !== true) return undefined;
   input.onUpdate({ ...input.submission, status: "uploading" });
   input.clearDraft();
 

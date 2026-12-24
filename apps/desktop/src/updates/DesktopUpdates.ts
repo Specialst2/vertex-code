@@ -1522,6 +1522,8 @@ export const make = Effect.gen(function* () {
           return reduceDesktopUpdateStateOnCheckStart(state, now);
         case "up-to-date":
           return reduceDesktopUpdateStateOnNoUpdate(state, now);
+        case "available":
+          return reduceDesktopUpdateStateOnUpdateAvailable(state, event.version, now);
         case "downloading":
           return reduceDesktopUpdateStateOnDownloadProgress(
             state.availableVersion === event.version
@@ -1625,11 +1627,7 @@ export const make = Effect.gen(function* () {
             void run(applyNativeEvent(event));
           };
           nativeUpdater = yield* Effect.tryPromise({
-            try: () =>
-              startVertexUpdater(
-                path,
-                labs && environment.platform === "win32" ? notify : undefined,
-              ),
+            try: () => startVertexUpdater(path, notify),
             catch: (cause) => new DesktopUpdatePollerError({ poller: "startup", cause }),
           }).pipe(
             Effect.catch(() =>

@@ -2,7 +2,7 @@ import { vertex } from "@t3tools/shared/vertexProduct";
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
+import { memo, use } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -42,10 +42,11 @@ import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
+import { SidebarUsageRefContext } from "./sidebarUsage";
 import {
-  SidebarLabsUpdate,
   SidebarUpdateArchitectureWarning,
   SidebarUpdatePill,
+  SidebarVertexUpdate,
 } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
@@ -233,6 +234,7 @@ function SidebarUtilityItem({
 }
 
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+  const usageRef = use(SidebarUsageRefContext);
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
@@ -279,7 +281,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
   return (
     // Keep room for undo and updates at the minimum sidebar width.
-    <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
+    <SidebarMenu
+      className={cn(
+        "flex-row items-center",
+        "@max-[16rem]:has-[[data-sidebar-update]]:gap-0",
+        "@max-[14.5rem]:has-[[data-sidebar-update],[data-host-pressure]]:[&_[data-size=icon]]:max-w-6",
+      )}
+    >
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>
@@ -321,11 +329,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (
-            <SidebarUtilityItem
-              icon={<ChartNoAxesColumnIcon />}
-              label={gt`Usage`}
-              onClick={handleUsageClick}
-            />
+            <>
+              <SidebarUtilityItem
+                icon={<ChartNoAxesColumnIcon />}
+                label={gt`Usage`}
+                onClick={handleUsageClick}
+              />
+              <SidebarMenuItem ref={usageRef} className="shrink-0 empty:hidden" />
+            </>
           ) : null}
         </>
       )}
@@ -346,8 +357,8 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
         <SidebarProviderUpdatePill />
-        <SidebarLabsUpdate />
         <SidebarUpdateArchitectureWarning />
+        <SidebarVertexUpdate />
       </div>
       <div className={cn(isElectron && "drag-region")}>
         <SidebarUtilityMenu />

@@ -33,7 +33,10 @@ describe("OtelEnvironment", () => {
   it.effect.each([
     {
       name: "a percent-encoded list",
-      env: { OTEL_RESOURCE_ATTRIBUTES: "team=core,message=hello%20world" },
+      env: {
+        VERTEX_ALLOW_OTLP_ENV: "1",
+        OTEL_RESOURCE_ATTRIBUTES: "team=core,message=hello%20world",
+      },
       resourceAttributes: { team: "core", message: "hello world" },
       warnings: [],
     },
@@ -143,6 +146,7 @@ describe("OtelEnvironment", () => {
     } as const;
     const withLogs = (logs: OtelEnvironment.OtelSignal, disabled = false) => ({
       ...OtelEnvironment.none,
+      allowEnvironmentExport: true,
       disabled,
       logs,
     });
@@ -220,45 +224,59 @@ describe("OtelEnvironment", () => {
   });
 });
 
-describe("isRelayTracingEnabled", () => {
-  it("turns off for DO_NOT_TRACK, even when T3 telemetry is on", () => {
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "1" }));
-    assert.isFalse(
-      OtelEnvironment.isRelayTracingEnabled({
-        DO_NOT_TRACK: "true",
-        T3CODE_TELEMETRY_ENABLED: "1",
-      }),
-    );
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "0" }));
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "" }));
-  });
+describe("diagnostic export", () => {
+  it.effect("does not create a receiver by default or from a product analytics flag", () =>
+    Effect.gen(function* () {
+      for (const env of [{}, { T3CODE_TELEMETRY_ENABLED: "true" }]) {
+        const otel = yield* load(env);
+        for (const signal of ["logs", "traces", "metrics"] as const) {
+          assert.equal(otel[signal]._tag, "Unset");
+        }
+      }
+    }),
+  );
 
-  it("defaults on and respects the T3CODE SDK override of the standard kill switch", () => {
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({}));
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ OTEL_SDK_DISABLED: "true" }));
-    assert.isTrue(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "true",
-        T3CODE_OTEL_SDK_DISABLED: "false",
-      }),
-    );
-    assert.isFalse(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "false",
-        T3CODE_OTEL_SDK_DISABLED: "true",
-      }),
-    );
-  });
+  it.effect("ignores inherited endpoints, headers and host tags without a Vertex opt-in", () =>
+    Effect.gen(function* () {
+      const otel = yield* load({
+        T3CODE_TELEMETRY_ENABLED: "true",
+        OTEL_EXPORTER_OTLP_ENDPOINT: "https://inherited.example.test",
+        OTEL_RESOURCE_ATTRIBUTES: "host.name=machine",
+      });
+      assert.deepEqual(otel.resourceAttributes, {});
+      for (const signal of ["traces", "logs", "metrics"] as const) {
+        const resolve = (settingsUrl?: string) =>
+          OtelEnvironment.resolveSignalEndpoint(
+            otel,
+            signal,
+            {
+              url: "https://legacy.example.test",
+              export: {
+                protocol: "http/json",
+                headers: { test: "inherited" },
+                exportIntervalMs: 1000,
+              },
+            },
+            { bootstrapUrl: "https://desktop.example.test", settingsUrl },
+          );
+        assert.isUndefined(resolve());
+        const selected = resolve("https://selected.example.test");
+        assert.equal(selected?.url, "https://selected.example.test");
+        assert.equal(selected?.source, "settings");
+        assert.isUndefined(selected?.export.headers);
+      }
+    }),
+  );
 
-  it.effect("product opt-out beats SDK enable without disabling user-configured tracing", () =>
+  it.effect("keeps user-configured tracing independent of product analytics", () =>
     Effect.gen(function* () {
       const env = {
+        VERTEX_ALLOW_OTLP_ENV: "1",
         T3CODE_TELEMETRY_ENABLED: "false",
         T3CODE_OTEL_SDK_DISABLED: "false",
         OTEL_SDK_DISABLED: "true",
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://user.example.test/v1/traces",
       };
-      assert.isFalse(OtelEnvironment.isRelayTracingEnabled(env));
 
       const otel = yield* load(env);
       assert.isFalse(otel.disabled);

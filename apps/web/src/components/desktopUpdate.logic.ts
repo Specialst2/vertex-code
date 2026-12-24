@@ -138,6 +138,11 @@ export function getDesktopUpdateButtonTooltip(
     );
   }
   if (state.status === "available") {
+    if (state.vertexChannel) {
+      return state.availableVersion
+        ? resolve(msg`Update ${{ version: state.availableVersion }} available`)
+        : resolve(msg("Update available"));
+    }
     return state.availableVersion === null
       ? resolve(msg("Update available ready to download"))
       : resolve(msg`Update ${{ version: state.availableVersion }} ready to download`);
@@ -154,6 +159,11 @@ export function getDesktopUpdateButtonTooltip(
       );
     }
     const version = state.downloadedVersion ?? state.availableVersion;
+    if (state.vertexChannel === "stable") {
+      return version
+        ? resolve(msg`Update ${{ version }} downloaded`)
+        : resolve(msg("Update downloaded"));
+    }
     return version === null
       ? resolve(msg("Update ready downloaded. Click to restart and install."))
       : resolve(msg`Update ${{ version }} downloaded. Click to restart and install.`);

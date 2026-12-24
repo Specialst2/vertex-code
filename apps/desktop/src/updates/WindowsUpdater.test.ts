@@ -93,6 +93,11 @@ for (const scenario of [
           });
           expect(fetcher).toHaveBeenCalledTimes(3);
           expect(host.show).not.toHaveBeenCalled();
+          updater.check("web-ui");
+          expect(host.show).toHaveBeenCalledWith(
+            expect.objectContaining({ message: "Vertex Code 2.0.1 will install when you quit." }),
+          );
+          expect(fetcher).toHaveBeenCalledTimes(3);
         } else {
           updater.check("menu");
           await vi.waitFor(() => expect(host.show).toHaveBeenCalledTimes(1));

@@ -8,8 +8,44 @@ import { DesktopState } from "../app/DesktopState.ts";
 import { DesktopUpdates } from "./DesktopUpdates.ts";
 import { unmanagedUpdatePolicy } from "./DesktopUpdatePolicy.ts";
 import { makeHarness } from "./updatesTestHarness.ts";
+import type { VertexUpdateEvent } from "./VertexUpdater.ts";
 
 describe("Vertex updater", () => {
+  it.effect("forwards Sparkle offers and clears them without enabling Electron installs", () => {
+    const version = "2.0.1";
+    let publish: (event: VertexUpdateEvent) => void = () => assert.fail("missing native listener");
+    const harness = makeHarness({
+      platform: "darwin",
+      startVertexUpdater: async (_, notify) => {
+        publish = notify;
+        return { check: () => {} };
+      },
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates;
+        yield* updates.configure;
+        publish({ status: "downloading", version, percent: null });
+        yield* Effect.yieldNow;
+        assert.equal(harness.sentStates.at(-1)?.status, "downloading");
+        assert.isNull(harness.sentStates.at(-1)?.downloadPercent);
+        publish({ status: "available", version });
+        yield* Effect.yieldNow;
+        const offer = yield* updates.getState;
+        assert.equal(offer.status, "available");
+        assert.equal(offer.availableVersion, version);
+        assert.isNull(offer.downloadedVersion);
+        assert.isFalse((yield* updates.download).accepted);
+        assert.isFalse((yield* updates.installPrepared(version, "local-ui")).accepted);
+        assert.equal(harness.downloadCount(), 0);
+        publish({ status: "up-to-date" });
+        yield* Effect.yieldNow;
+        assert.equal(harness.sentStates.at(-1)?.status, "up-to-date");
+        assert.isNull(harness.sentStates.at(-1)?.availableVersion);
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
   for (const platform of ["darwin", "win32"] as const) {
     it.effect(
       "pins the native channel and allows checks only from the app UI on " + platform,

@@ -201,8 +201,9 @@ function TelemetryExportForm() {
       >
         <p className="text-xs text-muted-foreground">
           <T>
-            Send traces, metrics, and logs to an OTLP HTTP receiver. Restart the server to apply.
-            Environment variables override these settings.
+            Only use a receiver you trust. Logs and traces may contain file paths, identifiers and
+            error details. Leave endpoints blank to keep diagnostics local. Environment overrides
+            require VERTEX_ALLOW_OTLP_ENV=1. Restart Vertex to apply changes.
           </T>
         </p>
         {!canEdit && (

@@ -45,7 +45,7 @@ export function threadLimitBalance(window: ServerProviderUsageWindow | LimitPool
 }
 
 /** Prefer the plan-wide week. A missing or expired reading is not an empty allowance. */
-export function composerLimitWindow(
+export function sidebarLimitWindow(
   resolved: ThreadDetailsLimits | null,
   driver: ServerProvider["driver"],
   model: string | null,

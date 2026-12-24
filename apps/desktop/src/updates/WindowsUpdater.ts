@@ -129,6 +129,16 @@ export async function startWindowsUpdater(
       }
     }
   }
+  function readyMessage(version: string) {
+    return (
+      vertex.name +
+      " " +
+      version +
+      (notify && channel === "labs"
+        ? " is ready. Select Restart to update in the sidebar or quit to install."
+        : " will install when you quit.")
+    );
+  }
   function finishCheck(failed: boolean) {
     // A listener may immediately request the visible build, even in this same turn.
     pending = undefined;
@@ -139,14 +149,7 @@ export async function startWindowsUpdater(
     );
     if (failed) return "Could not verify or download an update. Try again later.";
     if (!queued) return "No newer Windows release is available.";
-    return (
-      vertex.name +
-      " " +
-      queued.release.version +
-      (notify
-        ? " is ready. Select Restart to update in the sidebar or quit to install."
-        : " will install when you quit.")
-    );
+    return readyMessage(queued.release.version);
   }
   function run(manual = false) {
     if (restarting) return;
@@ -180,7 +183,17 @@ export async function startWindowsUpdater(
       }
     }
   });
-  const checkManually: NativeUpdater["check"] = (source) => run(!notify || source === "menu");
+  const checkManually: NativeUpdater["check"] = (source) => {
+    // Stable installs on quit. Explain the queued build without fetching it again.
+    if (source === "web-ui" && channel === "stable" && queued) {
+      void dialog.showMessageBox({
+        title: vertex.name,
+        message: readyMessage(queued.release.version),
+      });
+      return;
+    }
+    run(!notify || source === "menu");
+  };
   if (!notify) return { check: checkManually };
   return {
     check: checkManually,

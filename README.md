@@ -23,6 +23,17 @@ Both apps can run at the same time. Each has its own chats, settings, local serv
 
 For ordinary coding, choose a project and chat as usual. The desktop keeps the upstream conversations, model and reasoning controls, attachments, streaming activity, Git tools, and approval flow. Studio integration is specific to local Codex chats on the same Windows PC or Mac as Studio.
 
+## Privacy and diagnostics
+
+Vertex does not send product analytics or automatic agent feedback. It does not create a product analytics ID, attach account or device hashes to connection URLs, or save a second provider event log. This change leaves older files and browser storage untouched.
+
+- **Chats** are stored on the machine running your Vertex server. Your chosen AI provider receives context that can include messages, code, attachments and tool results. A configured title model can also receive chat context. Sharing and connected services receive the data needed for those features.
+- **Remote connections** let the selected server handle your chats. When you sign in, the client can also send its display label, device type and operating system to that server to identify the session.
+- **Usage** can read provider transcripts on the server with usage access enabled to calculate token counts and estimated costs. The dashboard receives totals and source details, including host names and folder paths, to avoid counting sessions twice. Vertex downloads the public price list from GitHub without sending transcripts or usage totals in that request.
+- **Diagnostics** include local logs, traces and resource usage. The desktop sends interface traces to its local server. Check **Settings → Maintenance → View diagnostics → OpenTelemetry export** for any saved receivers. Logs and traces can include identifiers, paths and error details. To keep them local, clear saved endpoints and restart Vertex. Environment endpoints also require `VERTEX_ALLOW_OTLP_ENV=1`. Leave it unset to ignore inherited collectors.
+- **Codex feedback** is separate. The built-in composer asks before sending `/feedback` to OpenAI with the thread ID and diagnostic logs. Logs may include chat text, code and file paths. Cancel to keep the draft and skip the upload.
+- **Updates** contact GitHub for the app's release feed. The update check does not include chat history.
+
 ## What Studio can do
 
 Vertex selects relevant guidance from 14 development guides and builds a partial scene index for each shared turn. It can inspect the hierarchy and scripts, propose Luau and instance edits, measure geometry, request a viewport image, run a short playtest, and check console output. Availability depends on the live tools, permissions, and mode in Studio.
@@ -81,9 +92,11 @@ Local Labs packages use build `0.1`. GitHub allocates published Labs builds as `
 2. [Compare Labs with stable](https://github.com/Specialst2/vertex-code/compare/main...labs) and merge the changes you want into `main`. Merging leaves installed copies of Vertex Code unchanged.
 3. To ship Vertex Code, open **Actions → Vertex updates → Run workflow**, select **main**, enter a higher stable version such as `2.0.1`, and run it. The workflow publishes the stable release and updates the stable feed. Merge fixes from `main` back into `labs`.
 
-Both apps check their own GitHub feed about once an hour while running. Choose **Check for Updates** from the app menu for an immediate check. Sparkle downloads verified builds and normally installs them on quit. Older copies without Sparkle need a one-time replacement using the matching app from `release/mac-arm64` or `release/labs/mac-arm64`. Development windows never update.
+Both apps check their own GitHub feed about once an hour while running. Choose **Check for Updates** from the app menu for an immediate check. When a new build is available, look for the update icon at the bottom left of the sidebar. Development windows never update.
 
-On Windows, Vertex Labs checks about 30 seconds after launch and hourly after that. The sidebar shows download progress. Once the update is verified, click **Restart to update** in the sidebar or Settings to install it silently and reopen Labs. If local threads are running, Labs asks before interrupting them. A normal quit also installs a ready update and leaves the app closed. Older builds without the button can pick up this change on quit if they already support the signed Windows feed.
+On macOS, select **Update available** to open Sparkle once the background download finishes. Sparkle normally installs verified builds on quit. Older copies without Sparkle need a one-time replacement using the matching app from `release/mac-arm64` or `release/labs/mac-arm64`.
+
+On Windows, both apps check about 30 seconds after launch and hourly after that. The sidebar shows download progress. Vertex Code shows **Update downloaded** and installs on quit. In Vertex Labs, click **Restart to update** in the sidebar or Settings to install the verified update silently and reopen Labs. If local threads are running, Labs asks before interrupting them. A normal quit also installs a ready update and leaves the app closed. Older builds without the button can pick up this change on quit if they already support the signed Windows feed.
 
 The Windows app reads its signed `stable-win-x64.json` or `labs-win-x64.json` feed from the `updates` branch. It verifies the channel's Ed25519 signature, product, platform and newer build before downloading the installer from GitHub Releases. It verifies the signed size and SHA-256 digest after download, before a requested restart and again at installer handoff. The first Windows feed appears with the first Windows release for that channel. These installers have no Authenticode certificate. Windows may show an unknown publisher warning on a fresh download.
 

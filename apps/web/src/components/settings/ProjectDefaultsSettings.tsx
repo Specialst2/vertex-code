@@ -10,6 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 
 import { useClientSettings } from "../../hooks/useSettings";
+import { setStickyRuntimeMode, useStickyRuntimeMode } from "../../hooks/useStickyRuntimeMode";
 import {
   defaultModelSelectionsAreMixed,
   getCustomModelOptionsByInstance,
@@ -110,6 +111,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     fallbackSelection?.model,
   );
   const mixedPermissions = useScopedSettingsMixed(["defaultRuntimeMode"]);
+  const stickyRuntimeMode = useStickyRuntimeMode();
   const PermissionIcon = runtimeModeConfig[settings.defaultRuntimeMode].icon;
   const mixedWorkspace = useScopedSettingsMixed(["defaultThreadEnvMode"]);
   const mixedAutoPull = useScopedSettingsMixed(["defaultAutoPull"]);
@@ -384,6 +386,20 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
               isProjectScope
                 ? gt`Permissions for new threads in this project.`
                 : gt`Default permissions for new threads. Projects can override them.`
+            }
+            status={
+              stickyRuntimeMode !== null ? (
+                <>
+                  {gt`Your selection of ${{ mode: m(runtimeModeConfig[stickyRuntimeMode].label) }} overrides defaults for all chats on this device.`}{" "}
+                  <button
+                    type="button"
+                    className="text-foreground underline underline-offset-2"
+                    onClick={() => setStickyRuntimeMode(null)}
+                  >
+                    <T>Clear override for all chats</T>
+                  </button>
+                </>
+              ) : null
             }
             resetAction={
               settings.defaultRuntimeMode !== DEFAULT_SERVER_SETTINGS.defaultRuntimeMode ? (

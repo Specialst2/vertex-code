@@ -284,14 +284,19 @@ export function SidebarUpdatePill() {
   return <SidebarUpdateControl />;
 }
 
-export function SidebarLabsUpdate() {
+export function SidebarVertexUpdate() {
   const state = useDesktopUpdateState();
-  if (!isElectron || state?.vertexChannel !== "labs" || !state.enabled) return null;
-  if (state.status !== "downloading" && state.status !== "downloaded") return null;
-  return <LabsUpdateButton state={state} className="w-full" />;
+  if (!state?.vertexChannel || !state.enabled || !window.desktopBridge) return null;
+  if (
+    state.status !== "available" &&
+    state.status !== "downloading" &&
+    state.status !== "downloaded"
+  )
+    return null;
+  return <VertexUpdateButton state={state} className="h-8 max-w-full self-start sm:h-8" />;
 }
 
-export function LabsUpdateButton({
+export function VertexUpdateButton({
   state,
   className,
 }: {
@@ -304,16 +309,31 @@ export function LabsUpdateButton({
   const denied = managedUpdatesDenial(usePrimaryManagedPolicy(), messages);
   const run = useUpdateEverythingRun();
   const [pending, setPending] = useState(false);
-  const version = state.downloadedVersion;
   const downloading = state.status === "downloading";
+  const restart = state.vertexChannel === "labs" && state.status === "downloaded";
+  const version = restart ? state.downloadedVersion : state.availableVersion;
   const detail = getDesktopUpdateButtonTooltip(state, messages);
   const disabled = !version || downloading || pending || !!denied || run !== null;
+  let label = gt`Update available`;
+  if (downloading) label = detail;
+  else if (restart) label = pending ? gt`Restarting…` : gt`Restart to update`;
+  else if (state.status === "downloaded") label = gt`Update downloaded`;
 
-  const restart = async () => {
+  const handleClick = async () => {
     const bridge = window.desktopBridge;
     if (!bridge || disabled || !version) return;
     setPending(true);
     try {
+      // Sparkle and stable Windows builds use the native update dialog.
+      if (!restart) {
+        const result = await bridge.checkForUpdate();
+        if (!result.checked)
+          toastUpdateError(
+            gt`Could not check for updates`,
+            result.state.message ?? gt`Automatic updates are not available in this build.`,
+          );
+        return;
+      }
       if (
         running > 0 &&
         !(await ensureLocalApi().dialogs.confirm(
@@ -325,8 +345,8 @@ export function LabsUpdateButton({
       await installLocalUpdate(bridge, version);
     } catch (error) {
       toastUpdateError(
-        gt`Could not confirm update`,
-        thrownErrorMessage(error, messages) ?? gt`Update confirmation failed.`,
+        restart ? gt`Could not confirm update` : gt`Could not check for updates`,
+        thrownErrorMessage(error, messages) ?? gt`An unexpected error occurred.`,
       );
     } finally {
       setPending(false);
@@ -340,16 +360,14 @@ export function LabsUpdateButton({
       className={cn("min-w-0", className)}
       title={denied ?? detail}
       disabled={disabled}
-      onClick={() => void restart()}
+      onClick={() => void handleClick()}
     >
-      {downloading ? (
+      {downloading && state.downloadPercent !== null ? (
         <DesktopUpdateStatusIcon status="downloading" downloadPercent={state.downloadPercent} />
       ) : (
-        <ArrowUpCircleIcon />
+        <ArrowUpCircleIcon aria-hidden="true" />
       )}
-      <span className="truncate tabular-nums">
-        {downloading ? detail : pending ? gt`Restarting…` : <T>Restart to update</T>}
-      </span>
+      <span className="truncate tabular-nums">{label}</span>
     </Button>
   );
 }
@@ -388,10 +406,9 @@ function SidebarUpdateControl() {
     }
   }
 
-  // The signed Labs installer has its own action, separate from server and provider upgrades.
-  const labs = state?.vertexChannel === "labs";
-  const action = state && !labs ? resolveDesktopUpdateButtonAction(state) : "none";
-  const isDownloading = !labs && state?.status === "downloading";
+  // Native updates have their own action, separate from server and provider upgrades.
+  const action = state && !state.vertexChannel ? resolveDesktopUpdateButtonAction(state) : "none";
+  const isDownloading = !state?.vertexChannel && state?.status === "downloading";
   const localUpdateVersion =
     state && action !== "none" ? getDesktopUpdateDownloadedVersion(state) : null;
   // A ready installer stays on the version the user confirmed. Only a download refreshes the feed.

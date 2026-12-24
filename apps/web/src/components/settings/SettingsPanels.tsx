@@ -147,7 +147,7 @@ import { canUpdateServer } from "../ServerUpdateAction";
 import {
   confirmAndInstallLocalUpdate,
   downloadLocalUpdate,
-  LabsUpdateButton,
+  VertexUpdateButton,
 } from "../sidebar/SidebarUpdatePill";
 import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
@@ -350,8 +350,8 @@ function AboutVersionSection() {
         description={description}
         managed={updatesDenial}
         control={
-          updateState?.vertexChannel === "labs" && action === "install" ? (
-            <LabsUpdateButton state={updateState} />
+          updateState?.vertexChannel && action !== "none" ? (
+            <VertexUpdateButton state={updateState} />
           ) : (
             <Tooltip>
               <TooltipTrigger
@@ -2694,8 +2694,8 @@ export function AboutSettingsPanel() {
 
       <SettingsSection id="legal" title={gt`Legal`}>
         <SettingsRow
-          title="Local chat history"
-          description="Chats may include shared scripts, tool results and images. Codex receives the context you approve. Product analytics are off by default."
+          title="Chat history and privacy"
+          description="Vertex stores chats on the machine running your server. Your AI provider receives chat context, including any shared scripts, tool results and images. Vertex sends no product analytics. Review exports under Settings → Maintenance → View diagnostics."
         />
         <SettingsRow
           {...setting("open-source-licenses")}

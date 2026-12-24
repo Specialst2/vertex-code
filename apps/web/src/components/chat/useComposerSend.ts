@@ -45,6 +45,7 @@ import {
   declinePendingApprovals,
   sendApprovalFeedback,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { requestConfirmDialog } from "~/confirmDialog";
 import {
   parseCodexFeedbackCommand,
   submitCodexFeedback,
@@ -971,6 +972,10 @@ export function useComposerSend(input: ComposerSendInput) {
       feedbackUploadsInFlightRef.current.add(routeThreadKey);
       await submitCodexFeedback(
         {
+          confirm: async (message) => {
+            const approved = await requestConfirmDialog(message, { initialFocus: "cancel" });
+            return approved === true && isCurrentRouteThread() && promptRef.current === promptAtSend;
+          },
           submission: {
             id: newMessageId(),
             command: trimmed,

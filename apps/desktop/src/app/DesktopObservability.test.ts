@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import { vertex } from "@t3tools/shared/vertexProduct";
 import * as DesktopConfig from "./DesktopConfig.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopObservability from "./DesktopObservability.ts";
@@ -62,7 +63,7 @@ const layerEnvironmentFor = (
       Layer.mergeAll(
         NodeServices.layer,
         DesktopConfig.layerTest({
-          T3CODE_HOME: baseDir,
+          [vertex.homeVariable]: baseDir,
           VITE_DEV_SERVER_URL: isDevelopment ? "http://127.0.0.1:5733" : undefined,
           ...env,
         }),
@@ -262,6 +263,39 @@ describe("DesktopObservability", () => {
       Effect.provide(Layer.mergeAll(NodeServices.layer, NodeHttpClient.layerUndici, layerEmptyEnv)),
     ),
   );
+
+  it.effect("makes no diagnostic requests for inherited collectors, including at shutdown", () => {
+    const requests: Array<ExportedRequest> = [];
+    const env = {
+      T3CODE_TELEMETRY_ENABLED: "true",
+      T3CODE_OTLP_LOGS_URL: "https://legacy.example.test/logs",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://inherited.example.test",
+    };
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped();
+      yield* Effect.scoped(
+        Effect.logInfo("local test").pipe(
+          Effect.withSpan("desktop-privacy-test"),
+          Effect.provide(
+            DesktopObservability.layer.pipe(
+              Layer.provideMerge(layerEnvironmentFor(baseDir, false, env)),
+            ),
+          ),
+        ),
+      );
+      assert.lengthOf(requests, 0);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          layerCollector(requests),
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord(env)),
+        ),
+      ),
+    );
+  });
 
   it.effect("stops every export when the OpenTelemetry SDK is disabled", () => {
     const requests: Array<ExportedRequest> = [];

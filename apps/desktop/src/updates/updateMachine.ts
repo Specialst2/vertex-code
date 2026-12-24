@@ -181,7 +181,7 @@ export function reduceDesktopUpdateStateOnDownloadFailure(
 
 export function reduceDesktopUpdateStateOnDownloadProgress(
   state: DesktopUpdateState,
-  percent: number,
+  percent: number | null,
 ): DesktopUpdateState {
   return {
     ...withoutTrackMismatch(state),

@@ -9,7 +9,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  composerLimitWindow,
+  sidebarLimitWindow,
   poolSources,
   resolveThreadDetailsLimits,
   threadLimitBalance,
@@ -116,11 +116,11 @@ function shown(
   };
 }
 
-describe("composerLimitWindow", () => {
+describe("sidebarLimitWindow", () => {
   const week = { id: "seven_day", label: "Weekly", kind: "weekly", usedPercent: 76 } as const;
   const session = limitsAt(12).windows[0]!;
   const select = (limits: ServerProviderUsageLimits) =>
-    composerLimitWindow({ kind: "instance", limits }, claude, "claude-opus-4-6", now);
+    sidebarLimitWindow({ kind: "instance", limits }, claude, "claude-opus-4-6", now);
 
   it("prefers a general week and keeps an exhausted allowance visible", () => {
     const scoped = { ...week, id: "seven_day_opus", usedPercent: 9 };
@@ -144,7 +144,7 @@ describe("composerLimitWindow", () => {
     ).toBe(session);
     expect(select({ ...unsupported, windows: [week] })).toBeNull();
     expect(select({ checkedAt, windows: [] })).toBeNull();
-    expect(composerLimitWindow(null, codex, null, now)).toBeNull();
+    expect(sidebarLimitWindow(null, codex, null, now)).toBeNull();
   });
 
   it("does not use a different login's weekly quota", () => {
@@ -159,7 +159,7 @@ describe("composerLimitWindow", () => {
       [],
       now,
     );
-    expect(composerLimitWindow(own, claude, null, now)?.id).toBe("five_hour");
+    expect(sidebarLimitWindow(own, claude, null, now)?.id).toBe("five_hour");
   });
 });
 
