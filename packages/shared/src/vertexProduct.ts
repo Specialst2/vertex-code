@@ -2,6 +2,16 @@
 // inherited at launch must never turn a Labs install into the stable app.
 declare const __VERTEX_LABS__: boolean;
 
+export const vertexRepository = "Specialst2/vertex-code";
+export const vertexRepositoryUrl = `https://github.com/${vertexRepository}`;
+export const vertexReleasesUrl = `${vertexRepositoryUrl}/releases`;
+
+/** Published Labs releases use the build number alone in their tag. */
+export function vertexReleaseTag(version: string) {
+  const build = /^\d+\.\d+\.\d+-labs\.(\d+\.\d+)$/.exec(version)?.[1];
+  return build ? `labs-${build}` : `v${version}`;
+}
+
 export function vertexProduct(labs: boolean) {
   return labs
     ? ({

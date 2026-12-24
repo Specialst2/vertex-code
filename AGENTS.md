@@ -9,7 +9,7 @@ Vertex Code is an unofficial desktop fork by Spec Builds. Preserve the upstream 
 - Read the [App Server docs](https://developers.openai.com/codex/app-server/) and [upstream protocol](https://github.com/openai/codex/tree/main/codex-rs/app-server-protocol) before changing wire behavior. Compare against `codex app-server generate-ts --out <temporary-directory>` for the CLI under test. Do not check in locally generated bindings.
 - Use Codex-managed ChatGPT sign-in. Never read authentication files, collect tokens, log protocol frames or add fallback keys. Keep sandbox policy explicit and approvals single-use. Preserve Studio and account restrictions.
 - Follow [Roblox's guide](https://create.roblox.com/docs/studio/mcp). Check the live catalog. Request read-only access per turn and exact place. Check mode, identity and expected values again before writing. Require separate explicit approval for each edit, screenshot and playtest. Never expose raw evaluation to the model. Only restore from verified snapshots with matching live state. Never publish games or upload assets without explicit authorization.
-- Exclude user paths, prompts, places, IDs, private integrations, script contents, logs, databases, signing material and account details from examples, screenshots, fixtures and commits. Preserve notices, check scripts/notices.mjs and scripts/vertex-mac.mjs for dependency changes, and keep pnpm and Cargo locks in sync.
+- Exclude user paths, prompts, places, IDs, private integrations, script contents, logs, databases, signing material and account details from examples, screenshots, fixtures and commits. Preserve notices, check scripts/notices.mjs and scripts/vertex-package.mjs for dependency changes, and keep pnpm and Cargo locks in sync.
 
 ## Checks
 

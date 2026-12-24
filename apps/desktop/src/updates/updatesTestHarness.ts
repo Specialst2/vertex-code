@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodePath from "@effect/platform-node/NodePath";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -19,7 +20,7 @@ import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
-import { VertexUpdater } from "./VertexUpdater.ts";
+import { VertexUpdater, type StartUpdater } from "./VertexUpdater.ts";
 
 export const flushCallbacks = Effect.yieldNow;
 
@@ -40,7 +41,7 @@ export interface UpdatesHarnessOptions {
   readonly backendInstances?: ReadonlyArray<DesktopBackendPool.DesktopBackendInstance>;
   readonly env?: Record<string, string | undefined>;
   readonly platform?: NodeJS.Platform;
-  readonly startVertexUpdater?: (path: string) => Promise<() => void>;
+  readonly startVertexUpdater?: StartUpdater;
   readonly packageType?: string | undefined;
   readonly extractedAppImage?: boolean;
   readonly installRecord?: string | undefined;
@@ -209,6 +210,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
     Layer.provide(
       Layer.mergeAll(
         NodeServices.layer,
+        // This fake filesystem uses POSIX paths, including when the test host is Windows.
+        NodePath.layerPosix,
         DesktopConfig.layerTest({
           T3CODE_HOME: `/tmp/t3-desktop-updates-test-${process.pid}`,
           T3CODE_DESKTOP_MOCK_UPDATES: "true",

@@ -3,10 +3,19 @@ import type { DesktopUpdateState } from "@t3tools/contracts";
 
 import {
   getDesktopUpdateButtonTooltip,
+  getDesktopUpdateReleaseHistoryUrl,
+  getDesktopUpdateReleaseUrl,
   getDesktopUpdateActionError,
   installDesktopUpdate,
   resolveDesktopUpdateButtonAction,
 } from "./desktopUpdate.logic";
+
+it("links stable and Labs releases to the corresponding Vertex GitHub tags", () => {
+  const releases = "https://github.com/Specialst2/vertex-code/releases";
+  expect(getDesktopUpdateReleaseHistoryUrl("")).toBe(releases);
+  expect(getDesktopUpdateReleaseUrl("2.0.0", "../bad")).toBe(`${releases}/tag/v2.0.0`);
+  expect(getDesktopUpdateReleaseUrl("2.0.0-labs.1.42", "")).toBe(`${releases}/tag/labs-1.42`);
+});
 
 const baseState: DesktopUpdateState = {
   enabled: true,
@@ -28,6 +37,17 @@ const baseState: DesktopUpdateState = {
 };
 
 describe("desktop update button state", () => {
+  it("does not suggest switching release tracks for a pinned Labs build", () => {
+    expect(
+      getDesktopUpdateButtonTooltip({
+        ...baseState,
+        status: "up-to-date",
+        vertexChannel: "labs",
+        currentVersion: "2.0.0-labs.1.42",
+      }),
+    ).toBe("Up to date");
+  });
+
   it("explains a restart refused because the downloaded version changed", () => {
     const result = {
       accepted: false,

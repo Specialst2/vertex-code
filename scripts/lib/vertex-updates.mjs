@@ -3,12 +3,8 @@ import { createHash, createPrivateKey, generateKeyPairSync, sign } from "node:cr
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const repository = "Specialst2/vertex-code";
-// Public Ed25519 verification keys. Private keys stay in their respective GitHub environments.
-const keys = {
-  labs: "UgI5N/NO7PcZsWbPQ/9PcuRjUy8N6FGILcNqB4NDmS0=",
-  stable: "9BHNCHJmzYbZOngt6UAAVeI8r4hu8fyeReECKBPzzV0=",
-};
+import { repository, keys } from "../../packages/shared/src/vertexUpdates.ts";
+export { repository };
 
 export function updateSettings(channel) {
   if (channel !== "labs" && channel !== "stable") throw Error("Unknown Vertex channel");

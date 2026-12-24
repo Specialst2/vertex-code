@@ -389,7 +389,7 @@ interface HttpReadinessOptions extends BackendProcessContext {
   readonly readinessProbe?: Effect.Effect<BackendReadinessProbe>;
 }
 
-const waitForHttpReady = (
+export const waitForHttpReady = (
   options: HttpReadinessOptions,
 ): Effect.Effect<void, BackendReadinessTimeoutError, HttpClient.HttpClient> => {
   const poll = pollHttpReady(options);
