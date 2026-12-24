@@ -2,11 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import { EnvironmentAuthInvalidError } from "@t3tools/contracts";
-import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import {
   bootstrapRemoteBearerSession,
   exchangeRemoteDpopAccessToken,
@@ -215,9 +215,7 @@ describe("remote environment authorization", () => {
         },
         { method: "GET", url: "https://remote.example.com/ws", accessToken: "ws-ticket" },
       ]);
-      expect(url).toBe(
-        "wss://remote.example.com/ws?wsTicket=ws-ticket&dpop=proof-2&connectionMethod=relay",
-      );
+      expect(url).toBe("wss://remote.example.com/ws?wsTicket=ws-ticket&dpop=proof-2");
     }),
   );
 
@@ -266,8 +264,9 @@ describe("remote environment authorization", () => {
     }),
   );
 
-  it.effect("names the signed-in Connect account and this device by hash only", () =>
+  it.effect("keeps identity and device analytics out of signed-in socket URLs", () =>
     Effect.gen(function* () {
+      let identityRead = false;
       const fetch = recordedFetch(
         Response.json({ ticket: "ws-ticket", expiresAt: "2026-05-01T12:05:00.000Z" }),
       );
@@ -277,25 +276,30 @@ describe("remote environment authorization", () => {
           wsBaseUrl: "wss://remote.example.com/",
           httpBaseUrl: "https://remote.example.com/",
           bearerToken: "bearer-token",
+          clientMetadata: {
+            surface: "desktop",
+            os: "macOS",
+            deviceType: "desktop",
+            appVersion: "1.0",
+          },
+          connectionMethod: "direct",
         }).pipe(
           provideRemoteHttp(fetch.fetchFn),
           Effect.provideService(
             ClientCapabilities.CloudSession,
             ClientCapabilities.CloudSession.of({
-              identity: Effect.succeedSome({ accountId: "user_connect" }),
+              identity: Effect.sync(() => {
+                identityRead = true;
+                return Option.some({ accountId: "user_connect" });
+              }),
               clerkToken: Effect.succeed("clerk-token"),
             }),
           ),
-          Effect.provideService(ClientCapabilities.AnalyticsDevice, {
-            id: Effect.succeedSome("device-1"),
-          }),
         ),
       );
 
-      expect(url.searchParams.get("clientOwner")).toBe(hashTelemetryId("user_connect"));
-      expect(url.searchParams.get("clientDevice")).toBe(hashTelemetryId("device-1"));
-      expect(url.toString()).not.toContain("user_connect");
-      expect(url.toString()).not.toContain("device-1");
+      expect(identityRead).toBe(false);
+      expect([...url.searchParams.keys()]).toEqual(["wsTicket"]);
     }),
   );
 

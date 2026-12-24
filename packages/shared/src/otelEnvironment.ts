@@ -26,6 +26,7 @@ export const OtelSignal = Data.taggedEnum<OtelSignal>();
 
 export interface OtelEnvironment {
   readonly disabled: boolean;
+  readonly allowEnvironmentExport: boolean;
   readonly warnings: ReadonlyArray<string>;
   readonly resourceAttributes: Readonly<Record<string, string>>;
   readonly traces: OtelSignal;
@@ -270,6 +271,10 @@ const sdkFlags = {
 
 export const load: Effect.Effect<OtelEnvironment> = Config.all({
   ...sdkFlags,
+  allowEnvironmentExport: Config.String("VERTEX_ALLOW_OTLP_ENV").pipe(
+    Config.withDefault(""),
+    Config.map((value) => value === "1"),
+  ),
   resource: resourceAttributes,
   generic: settings("OTEL_EXPORTER_OTLP_"),
   traces: settings("OTEL_EXPORTER_OTLP_TRACES_"),
@@ -281,7 +286,7 @@ export const load: Effect.Effect<OtelEnvironment> = Config.all({
     logs: exporter("OTEL_LOGS_EXPORTER"),
   }),
 }).pipe(
-  Effect.map(({ t3, spec, resource, generic, exporters, ...own }) => {
+  Effect.map(({ t3, spec, allowEnvironmentExport, resource, generic, exporters, ...own }) => {
     const disabled = t3.value ?? spec.value ?? false;
     const signals = disabled
       ? undefined
@@ -309,7 +314,8 @@ export const load: Effect.Effect<OtelEnvironment> = Config.all({
     return {
       disabled,
       warnings,
-      resourceAttributes: resource.value,
+      allowEnvironmentExport,
+      resourceAttributes: allowEnvironmentExport ? resource.value : {},
       traces: signals?.traces.signal ?? OtelSignal.Unset(),
       metrics: signals?.metrics.signal ?? OtelSignal.Unset(),
       logs: signals?.logs.signal ?? OtelSignal.Unset(),
@@ -317,50 +323,6 @@ export const load: Effect.Effect<OtelEnvironment> = Config.all({
   }),
   Effect.orDie,
 );
-
-// Variables CI services set on their runners. `CI=false` or `CI=0` means not CI.
-const CI_VARIABLES = [
-  "CI",
-  "GITHUB_ACTIONS",
-  "GITLAB_CI",
-  "CIRCLECI",
-  "TRAVIS",
-  "BUILDKITE",
-  "JENKINS_URL",
-  "TEAMCITY_VERSION",
-  "TF_BUILD",
-  "BITBUCKET_BUILD_NUMBER",
-  "CODEBUILD_BUILD_ID",
-  "DRONE",
-  "APPVEYOR",
-] as const;
-
-/** CI runs are not installs, so telemetry is off there unless `T3CODE_TELEMETRY_ENABLED` says otherwise. */
-export const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
-  CI_VARIABLES.some((name) => {
-    const value = env[name]?.trim().toLowerCase();
-    return value !== undefined && value !== "" && value !== "false" && value !== "0";
-  });
-
-/** The cross-tool `DO_NOT_TRACK=1` convention turns off product analytics and relay tracing. */
-export const isDoNotTrackSet = (env: Readonly<Record<string, string | undefined>>) =>
-  T3CODE_TRUE.includes(env.DO_NOT_TRACK?.trim().toLowerCase() ?? "");
-
-export const isRelayTracingEnabled = (env: Readonly<Record<string, string | undefined>>) =>
-  Config.all({
-    ...sdkFlags,
-    telemetry: flag("T3CODE_TELEMETRY_ENABLED", T3CODE_TRUE, T3CODE_FALSE, String),
-  }).pipe(
-    Effect.map(
-      ({ telemetry, t3, spec }) =>
-        (telemetry.value ?? false) &&
-        !isDoNotTrackSet(env) &&
-        !(t3.value ?? spec.value ?? false),
-    ),
-    Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Effect.orDie,
-    Effect.runSync,
-  );
 
 export type SignalName = "traces" | "metrics" | "logs";
 
@@ -380,6 +342,13 @@ export const resolveSignalEndpoint = (
 ): SignalEndpoint | undefined => {
   if (otel.disabled) {
     return undefined;
+  }
+  // Desktop bootstrap URLs can come from a login shell. Unless Vertex
+  // explicitly opts in, use only the receiver saved in Vertex settings.
+  if (!otel.allowEnvironmentExport) {
+    const url = blankAsUnset(fallback.settingsUrl);
+    if (url === undefined || otel[signal]._tag === "Off") return undefined;
+    return { url, export: { ...t3.export, headers: undefined }, source: "settings" };
   }
   const t3Url = blankAsUnset(t3.url);
   if (t3Url !== undefined) {
@@ -427,6 +396,7 @@ export const layerResourceAttributes = (attributes: Readonly<Record<string, stri
 
 export const none: OtelEnvironment = {
   disabled: false,
+  allowEnvironmentExport: false,
   warnings: [],
   resourceAttributes: {},
   traces: OtelSignal.Unset(),

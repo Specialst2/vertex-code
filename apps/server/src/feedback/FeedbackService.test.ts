@@ -345,8 +345,6 @@ const withHarness = <A, E>(
                 : Effect.void,
             ),
           ),
-        flush: Effect.void,
-        recordOwners: () => Effect.void,
       }),
     );
     const layerBase = Layer.mergeAll(

@@ -2684,8 +2684,8 @@ export function AboutSettingsPanel() {
 
       <SettingsSection id="legal" title={gt`Legal`}>
         <SettingsRow
-          title="Local chat history"
-          description="Chats may include shared scripts, tool results and images. Codex receives the context you approve. Product analytics are off by default."
+          title={gt`Chat history and privacy`}
+          description={gt`Your server stores chats. Your AI provider receives chat context, including shared code, tool results and images. Vertex sends no product analytics. Review exports in Maintenance → View diagnostics.`}
         />
         <SettingsRow
           {...setting("open-source-licenses")}

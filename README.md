@@ -23,6 +23,17 @@ Both apps can run at the same time. Each has its own chats, settings, local serv
 
 For ordinary coding, choose a project and chat as usual. The desktop keeps the upstream conversations, model and reasoning controls, attachments, streaming activity, Git tools, and approval flow. Studio integration is specific to local Codex chats on this Mac.
 
+## Privacy and diagnostics
+
+Vertex does not send product analytics or automatic agent feedback. It does not create a product analytics ID, attach account or device hashes to connection URLs, or save a second provider event log. This change leaves older files and browser storage untouched.
+
+- **Chats** are stored on the machine running your Vertex server. Your chosen AI provider receives context that can include messages, code, attachments and tool results. A configured title model can also receive chat context. Sharing and connected services receive the data needed for those features.
+- **Remote connections** let the selected server handle your chats. When you sign in, the client can also send its display label, device type and operating system to that server to identify the session.
+- **Usage** can read provider transcripts on the server with usage access enabled to calculate token counts and estimated costs. The dashboard receives totals and source details, including host names and folder paths, to avoid counting sessions twice. Vertex downloads the public price list from GitHub without sending transcripts or usage totals in that request.
+- **Diagnostics** include local logs, traces and resource usage. The desktop sends interface traces to its local server. Check **Settings → Maintenance → View diagnostics → OpenTelemetry export** for any saved receivers. Logs and traces can include identifiers, paths and error details. To keep them local, clear saved endpoints and restart Vertex. Environment endpoints also require `VERTEX_ALLOW_OTLP_ENV=1`. Leave it unset to ignore inherited collectors.
+- **Codex feedback** is separate. The built-in composer asks before sending `/feedback` to OpenAI with the thread ID and diagnostic logs. Logs may include chat text, code and file paths. Cancel to keep the draft and skip the upload.
+- **Updates** contact GitHub for the app's release feed. The update check does not include chat history.
+
 ## What Studio can do
 
 Vertex selects relevant guidance from 14 development guides and builds a partial scene index for each shared turn. It can inspect the hierarchy and scripts, propose Luau and instance edits, measure geometry, request a viewport image, run a short playtest, and check console output. Availability depends on the live tools, permissions, and mode in Studio.

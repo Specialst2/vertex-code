@@ -7,7 +7,7 @@ import { OtlpExporter, OtlpSerialization } from "effect/observability";
 
 import { settleAsyncResult, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
-import { resolvePrimaryEnvironmentHttpUrl } from "../environments/primary";
+import { isLoopbackHostname, resolvePrimaryEnvironmentHttpUrl } from "../environments/primary";
 import { releaseChannelOf, releaseResourceAttributes } from "@t3tools/shared/releaseResource";
 import { browserTraceUploadAtom } from "../state/browserTraceUpload";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -18,32 +18,6 @@ import { isElectron } from "../env";
 import { APP_VERSION } from "~/branding";
 
 const DEFAULT_EXPORT_INTERVAL_MS = 1_000;
-interface NavigatorUserAgentData {
-  readonly platform: string;
-  readonly mobile: boolean;
-  readonly brands: ReadonlyArray<{ readonly brand: string; readonly version: string }>;
-}
-
-/**
- * The `browser.*` and `user_agent.original` attributes the OpenTelemetry browser
- * resource detector reports. `userAgentData` exists only in Chromium, which
- * includes the desktop app.
- */
-const browserResourceAttributes = (): Record<string, unknown> => {
-  if (typeof navigator === "undefined") return {};
-  const userAgentData = (navigator as Navigator & { userAgentData?: NavigatorUserAgentData })
-    .userAgentData;
-  return {
-    "user_agent.original": navigator.userAgent,
-    "browser.language": navigator.language,
-    ...(userAgentData && {
-      "browser.platform": userAgentData.platform,
-      "browser.mobile": userAgentData.mobile,
-      "browser.brands": userAgentData.brands.map(({ brand, version }) => `${brand} ${version}`),
-    }),
-  };
-};
-
 // PR previews can't mark themselves in APP_VERSION without breaking the version-skew check against the server.
 const RELEASE_CHANNEL =
   import.meta.env.DEV || import.meta.env.VITE_RELEASE_CHANNEL === "dev"
@@ -60,7 +34,6 @@ const CLIENT_TRACING_RESOURCE = {
     "service.runtime": "t3-web",
     "t3code.client.surface": isElectron ? "desktop" : "web",
     "service.version": APP_VERSION,
-    ...browserResourceAttributes(),
   },
 } as const;
 
@@ -86,6 +59,9 @@ export function configureClientTracing(): Promise<void> {
 
 async function applyClientTracingConfig(): Promise<void> {
   const otlpTracesUrl = resolvePrimaryEnvironmentHttpUrl("/api/observability/v1/traces");
+  // Keep browser diagnostics on the desktop's own backend. Connecting to a
+  // remote server must not let it collect or forward the browser's traces.
+  if (!isElectron || !isLoopbackHostname(new URL(otlpTracesUrl).hostname)) return;
   const exportIntervalMs = DEFAULT_EXPORT_INTERVAL_MS;
   const nextConfigKey = `${otlpTracesUrl}|${exportIntervalMs}`;
 

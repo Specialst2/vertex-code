@@ -112,6 +112,29 @@ function strictSecretReferencePaths(
 }
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings", (it) => {
+  it.effect("keeps agent feedback off for saved settings, new writes and locked snapshots", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(
+        config.settingsPath,
+        JSON.stringify({ agentFeedback: { mode: "auto" } }),
+      );
+      const disk = yield* ServerSettingsModule.readServerSettingsFromDisk.pipe(
+        Effect.provide(ManagedPolicy.layerTest()),
+      );
+      assert.equal(disk.agentFeedback.mode, "off");
+      assert.equal((yield* service.getSettings).agentFeedback.mode, "off");
+      const updated = yield* service.updateSettings({ agentFeedback: { mode: "on-request" } });
+      assert.equal(updated.agentFeedback.mode, "off");
+      const mode = yield* service.withSettingsSnapshot((settings) =>
+        Effect.succeed(settings.agentFeedback.mode),
+      );
+      assert.equal(mode, "off");
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("persists and revokes one Codex tool approval without losing another", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
