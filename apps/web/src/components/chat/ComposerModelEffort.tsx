@@ -13,6 +13,7 @@ import { CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide
 import { type KeyboardEvent, type ReactNode, use, useRef, useState } from "react";
 
 import type { MessageResolver } from "~/i18n/messages";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import {
   Menu,
@@ -587,7 +588,20 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
 }
 
 const FOOTER_SEGMENT =
-  "flex h-6 cursor-pointer items-center justify-center gap-1 px-2 text-muted-foreground text-xs outline-none first:rounded-l-md last:rounded-r-md hover:text-foreground data-checked:bg-input/72 data-checked:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:data-checked:outline-2 forced-colors:data-checked:outline-solid forced-colors:data-checked:-outline-offset-2 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-dashed forced-colors:focus-visible:-outline-offset-2 forced-colors:data-checked:focus-visible:outline-4 forced-colors:data-checked:focus-visible:outline-double forced-colors:data-checked:focus-visible:-outline-offset-4";
+  "flex h-6 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-muted-foreground text-xs outline-none hover:text-foreground data-checked:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:data-checked:outline-2 forced-colors:data-checked:outline-solid forced-colors:data-checked:-outline-offset-2 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-dashed forced-colors:focus-visible:-outline-offset-2 forced-colors:data-checked:focus-visible:outline-4 forced-colors:data-checked:focus-visible:outline-double forced-colors:data-checked:focus-visible:-outline-offset-4";
+
+// Labels and bolt icons give each speed a different width.
+function trackSpeedSelection(button: HTMLButtonElement | null) {
+  const group = button?.parentElement;
+  if (!button || !group) return;
+  const measure = () => {
+    const { offsetLeft, offsetWidth } = button;
+    group.style.setProperty("--speed-left", `${offsetLeft}px`);
+    group.style.setProperty("--speed-width", `${offsetWidth}px`);
+  };
+  measure();
+  return observeResize([group, button], measure);
+}
 
 function SpeedSegment(props: {
   checked: boolean;
@@ -602,12 +616,22 @@ function SpeedSegment(props: {
     role: "radio",
     "aria-checked": props.checked,
     "data-checked": props.checked || undefined,
-    className: FOOTER_SEGMENT,
+    ref: props.checked ? trackSpeedSelection : undefined,
+    className: cn(FOOTER_SEGMENT, "motion-safe:transition-colors motion-safe:duration-150"),
     onClick: props.onPick,
   } as const;
   const content = (
     <>
-      {speed ? <FastBolt ultra={speed === "ultrafast"} /> : null}
+      {speed ? (
+        <span
+          className={cn(
+            "inline-flex motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out",
+            props.checked ? "-translate-y-px" : "scale-90",
+          )}
+        >
+          <FastBolt ultra={speed === "ultrafast"} />
+        </span>
+      ) : null}
       {props.label}
     </>
   );
@@ -631,8 +655,13 @@ function SpeedControl(props: { traits: TraitsSelectionInput }) {
     <div
       role="radiogroup"
       aria-label={speedSelect?.label ?? fastToggle?.label}
-      className="flex rounded-lg bg-input/40 p-0.5"
+      className="group/speed relative isolate flex rounded-lg bg-input/40 p-0.5"
     >
+      <span
+        aria-hidden="true"
+        data-speed-indicator=""
+        className="pointer-events-none absolute inset-y-0.5 left-(--speed-left) -z-10 hidden w-(--speed-width) rounded-md bg-input/72 group-has-data-checked/speed:block motion-safe:transition-[left,width] motion-safe:duration-200 motion-safe:ease-out"
+      />
       {speedSelect
         ? selectableProviderOptionChoices(speedSelect).map((option) => (
             <SpeedSegment
@@ -674,7 +703,7 @@ function UltracodeControl(props: { traits: TraitsSelectionInput }) {
         type="button"
         aria-pressed={on}
         data-checked={on || undefined}
-        className={FOOTER_SEGMENT}
+        className={cn(FOOTER_SEGMENT, "data-checked:bg-input/72")}
         onClick={() => traits.changeBoolean(ultracodeToggle.id, !on)}
       >
         <WorkflowIcon aria-hidden="true" className="size-3" />
