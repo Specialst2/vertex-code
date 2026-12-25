@@ -1,4 +1,5 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import {
   type WorkEntryIconName,
   toolGroupSummaryIconName,
@@ -377,7 +378,10 @@ export function WorkDisclosure({
       data-scroll-anchor-ignore
       onClick={onToggle}
       aria-busy={loading}
-      className="flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-sm leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      className={cn(
+        "flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-sm leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        vertex.stage === "Labs" && "min-h-7 text-start wrap-anywhere",
+      )}
     >
       <span>
         {label}
@@ -413,7 +417,7 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   );
   const agents = row.agents;
   return (
-    <div className="border-b border-border/60 pb-2 pt-1">
+    <div className={vertex.stage === "Labs" ? "py-1" : "border-b border-border/60 pb-2 pt-1"}>
       <div
         className={cn(
           "flex min-w-0 gap-2 text-sm leading-relaxed text-muted-foreground tabular-nums",
@@ -806,6 +810,7 @@ function WorkGroupHeader(props: {
   onToggle: () => void;
 }) {
   const gt = useGT();
+  const Chevron = props.expanded ? ChevronDownIcon : ChevronRightIcon;
   return (
     <WorkLogButton
       aria-label={props.failed ? gt`${{ label: props.label }}, tool call failed` : props.label}
@@ -819,7 +824,19 @@ function WorkGroupHeader(props: {
           muted
         />
       }
-      label={<span className="block truncate">{props.label}</span>}
+      label={
+        vertex.stage === "Labs" ? (
+          <span className="flex items-center gap-1 text-muted-foreground transition-colors group-hover/timeline-row:text-foreground group-focus-within/timeline-row:text-foreground">
+            <span className="truncate">{props.label}</span>
+            {props.failed ? (
+              <XIcon aria-hidden className="size-3.5 shrink-0 text-destructive" />
+            ) : null}
+            <Chevron aria-hidden className="size-3.5 shrink-0" />
+          </span>
+        ) : (
+          <span className="block truncate">{props.label}</span>
+        )
+      }
       trailing={
         <TimelineRowTimestamp createdAt={props.createdAt} timestampFormat={props.timestampFormat} />
       }

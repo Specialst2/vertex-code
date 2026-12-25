@@ -1,4 +1,5 @@
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -20,6 +21,7 @@ import {
   persistClientSettingsPatch,
   persistClientSettingsUpdate,
   prepareModelPreferencesPatch,
+  selectProjectFolders,
 } from "./useSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 
@@ -31,6 +33,19 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it("groups projects by default in Labs and honors saved sidebar choices", () => {
+  expect(selectProjectFolders(DEFAULT_CLIENT_SETTINGS)).toBe(vertex.stage === "Labs");
+  for (const enabled of [false, true]) {
+    expect(
+      selectProjectFolders({
+        ...DEFAULT_CLIENT_SETTINGS,
+        labsWarningAccepted: true,
+        boringSidebarEnabled: enabled,
+      }),
+    ).toBe(enabled);
+  }
 });
 
 describe("client settings hydration", () => {

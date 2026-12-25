@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { useId } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";
@@ -17,7 +18,7 @@ export function resolveSidebarStageBackdropVariant(
 ): SidebarStageBackdropVariant | null {
   if (mode === "nightly-artwork") return "nightly";
   if (mode === "dev-artwork") return "dev";
-  if (mode !== "artwork") return null;
+  if (mode !== "artwork" || vertex.stage === "Labs") return null;
   const normalized = stageLabel.trim().toLowerCase();
   if (normalized === "nightly") return "nightly";
   if (normalized === "dev") return "dev";

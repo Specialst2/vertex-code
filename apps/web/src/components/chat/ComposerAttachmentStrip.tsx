@@ -7,15 +7,20 @@ import type {
 } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import {
+  AtSignIcon,
   CircleAlertIcon,
   FileIcon,
   FolderIcon,
+  BlocksIcon,
+  SquareSlashIcon,
   ImageIcon,
   PaperclipIcon,
   PlayIcon,
+  PlusIcon,
   XIcon,
 } from "lucide-react";
 import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
@@ -849,22 +854,30 @@ export function ComposerAttachInput({
 export function ComposerAttachButton({
   onOpenPicker,
   onPickFolder,
+  onInsertTrigger,
+  hasSkills,
 }: {
   readonly onOpenPicker: () => void;
-  /** Present when a folder can be attached; the button then opens a Files / Folder menu. */
   readonly onPickFolder?: (() => void) | undefined;
+  readonly onInsertTrigger?: ((trigger: "@" | "/" | "$") => void) | undefined;
+  readonly hasSkills?: boolean;
 }) {
   const gt = useGT();
-  // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
-  const icon = <PaperclipIcon className="translate-y-px" />;
-  if (onPickFolder === undefined) {
+  const labs = vertex.stage === "Labs";
+  const icon = labs ? (
+    <PlusIcon aria-hidden="true" className="size-5 text-foreground/80" />
+  ) : (
+    <PaperclipIcon className="translate-y-px" />
+  );
+  const size = labs ? "icon-sm-pill" : "icon-sm";
+  if (!onPickFolder && !onInsertTrigger) {
     return (
       <SharedTooltipTrigger
         render={
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size={size}
             onPointerDown={(event) => event.preventDefault()}
             onClick={onOpenPicker}
             aria-label={gt`Attach files`}
@@ -880,38 +893,56 @@ export function ComposerAttachButton({
       </SharedTooltipTrigger>
     );
   }
+  const label = onInsertTrigger ? gt`Attach files or add context` : gt`Attach files or a folder`;
   return (
     <Menu>
       <SharedTooltipTrigger
         render={
           <MenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={gt`Attach files or a folder`}
-              />
-            }
+            render={<Button type="button" variant="ghost" size={size} aria-label={label} />}
           />
         }
-        label={
-          <>
-            <T>Attach files or a folder</T>
-          </>
-        }
+        label={label}
       >
         {icon}
       </SharedTooltipTrigger>
-      <MenuPopup align="start" {...composerFloatingLayerProps}>
+      <MenuPopup align="start" side={labs ? "top" : "bottom"} {...composerFloatingLayerProps}>
         <MenuItem onClick={onOpenPicker}>
           <FileIcon />
-          <T context="attach menu item, opens a file picker">Files…</T>
+          {labs ? (
+            <T>Add photos or files…</T>
+          ) : (
+            <T context="attach menu item, opens a file picker">Files…</T>
+          )}
         </MenuItem>
-        <MenuItem onClick={onPickFolder}>
-          <FolderIcon />
-          <T context="attach menu item, opens a folder picker">Folder…</T>
-        </MenuItem>
+        {onPickFolder ? (
+          <MenuItem onClick={onPickFolder}>
+            <FolderIcon />
+            {labs ? (
+              <T>Add folder…</T>
+            ) : (
+              <T context="attach menu item, opens a folder picker">Folder…</T>
+            )}
+          </MenuItem>
+        ) : null}
+        {onInsertTrigger ? (
+          <>
+            <MenuItem onClick={() => onInsertTrigger("@")}>
+              <AtSignIcon />
+              <T>Mention a file</T>
+            </MenuItem>
+            {hasSkills && (
+              <MenuItem onClick={() => onInsertTrigger("$")}>
+                <BlocksIcon />
+                <T>Use a skill</T>
+              </MenuItem>
+            )}
+            <MenuItem onClick={() => onInsertTrigger("/")}>
+              <SquareSlashIcon />
+              <T>Slash commands</T>
+            </MenuItem>
+          </>
+        ) : null}
       </MenuPopup>
     </Menu>
   );

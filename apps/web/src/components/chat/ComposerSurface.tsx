@@ -1,3 +1,4 @@
+import { vertex } from "@t3tools/shared/vertexProduct";
 import type { ComponentProps } from "react";
 
 import { cn } from "~/lib/utils";
@@ -23,6 +24,7 @@ function Shell({
         "has-data-[composer-banner-surface=attached]:before:hidden",
         // With a context row below, the card paints its own glass (see Host) so the row stays bare.
         "data-context-row:before:hidden",
+        vertex.stage === "Labs" && "before:rounded-3xl",
         className,
       )}
       {...props}
@@ -42,6 +44,8 @@ function Host({ className, ...props }: ComponentProps<"div">) {
         "group-data-context-row/composer-surface:before:pointer-events-none group-data-context-row/composer-surface:before:absolute group-data-context-row/composer-surface:before:inset-0 group-data-context-row/composer-surface:before:-z-1 group-data-context-row/composer-surface:before:rounded-2xl group-data-context-row/composer-surface:before:bg-(--chat-composer-glass-surface)/(--glass-opacity) group-data-context-row/composer-surface:before:glass-backdrop",
         outlineClasses,
         "group-has-data-[composer-banner-surface=attached]/composer-surface:shadow-none group-has-data-[composer-banner-surface=attached]/composer-surface:before:hidden group-has-data-[composer-banner-surface=attached]/composer-surface:after:hidden",
+        vertex.stage === "Labs" &&
+          "rounded-3xl group-data-context-row/composer-surface:before:rounded-[inherit] after:transition-colors after:duration-150 has-[[contenteditable=true]:focus]:after:border-foreground/20 motion-reduce:after:transition-none",
         className,
       )}
       {...props}
@@ -58,6 +62,7 @@ export function composerMainSurfaceClassName(className?: string) {
     "group-has-data-[composer-banner-surface=attached]/composer-surface:shadow-composer dark:group-has-data-[composer-banner-surface=attached]/composer-surface:shadow-none",
     "not-supports-[((backdrop-filter:blur(1px))_or_(-webkit-backdrop-filter:blur(1px)))]:group-has-data-[composer-banner-surface=attached]/composer-surface:bg-(--chat-composer-glass-surface)",
     "group-has-data-[composer-banner-surface=attached]/composer-surface:**:data-[chat-composer-mobile-collapsed=true]:min-h-[calc(1rem+1px)]",
+    vertex.stage === "Labs" && "rounded-3xl",
     className,
   );
 }

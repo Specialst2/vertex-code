@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { useClosedViewStore } from "./closedViewStore";
@@ -42,6 +43,32 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("remembers the details panel for just the chosen thread without reopening a popover", async () => {
+    const inlineOpen = (ref: typeof refA) =>
+      selectThreadPanelOpen(
+        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+        ref,
+        "inline",
+      );
+    const openByDefault = vertex.stage === "Stable";
+    expect(inlineOpen(refA)).toBe(openByDefault);
+    useRightPanelStore.getState().toggleThreadPanel(refA, "inline");
+    useRightPanelStore.getState().setThreadPanelOpen(refB, "popover", true);
+    await reloadRightPanelStore();
+    expect(inlineOpen(refA)).toBe(!openByDefault);
+    expect(inlineOpen(refB)).toBe(openByDefault);
+    expect(
+      selectThreadPanelOpen(
+        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+        refB,
+        "popover",
+      ),
+    ).toBe(false);
+    useRightPanelStore.getState().toggleThreadPanel(refA, "inline");
+    await reloadRightPanelStore();
+    expect(inlineOpen(refA)).toBe(openByDefault);
+  });
+
   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);

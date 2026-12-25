@@ -1,6 +1,7 @@
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { recordingFile } from "../files/voiceWaveform";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -334,6 +335,7 @@ import {
 } from "@t3tools/client-runtime/state/composer-dispatch";
 import { parseCodexFeedbackCommand } from "@t3tools/client-runtime/state/threads";
 import {
+  isProviderSkillUserInvocable,
   providerSkillInstructions,
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
@@ -4805,6 +4807,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ComposerAttachButton
         onOpenPicker={() => composerAttachInputRef.current?.click()}
         onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
+        hasSkills={
+          vertex.stage === "Labs" && selectedProviderSkills.some(isProviderSkillUserInvocable)
+        }
+        onInsertTrigger={
+          vertex.stage === "Labs" && canInsertComposerText && !activePendingProgress
+            ? (trigger) =>
+                insertComposerTextStable(trigger, "cursor", { ensureLeadingBoundary: true })
+            : undefined
+        }
       />
     ) : null;
   // Resolved outside the footer's JSX: inline, the prompt becomes a dependency of the whole footer and every typed character rebuilds it.
@@ -4951,6 +4962,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
+              vertex.stage === "Labs" && "rounded-3xl",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
               isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
@@ -5054,6 +5066,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               className={cn(
                 "relative px-4 pb-2",
                 "pt-3.5 sm:pt-4",
+                vertex.stage === "Labs" && "sm:px-4.5 sm:pt-3.5 sm:pb-1",
                 isComposerCollapsedMobile && "hidden",
               )}
             >
@@ -5278,6 +5291,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 data-chat-composer-footer="true"
                 className={cn(
                   "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
+                  vertex.stage === "Labs" && "sm:px-2.5 sm:pb-2.5",
                   pendingUserInputs.length > 0 && "pt-2",
                   showMobilePendingAnswerActions &&
                     keys.length === 0 &&

@@ -762,11 +762,17 @@ function SidebarRail({
   return <SharedTooltipTrigger render={rail} label={railTitle} side="right" />;
 }
 
-function SidebarInput({ className, ...props }: Omit<InputProps, "unstyled" | "variant">) {
+function SidebarInput({
+  className,
+  variant = "default",
+  ...props
+}: Omit<InputProps, "unstyled" | "variant"> & { variant?: "default" | "navigation" }) {
   return (
     <Input
       className={cn(
         "[&_[data-slot=input]]:h-auto [&_[data-slot=input]]:p-0 [&_[data-slot=input]]:font-medium [&_[data-slot=input]]:text-sidebar-foreground [&_[data-slot=input]]:text-sm [&_[data-slot=input]]:leading-normal [&_[data-slot=input]]:placeholder:text-sidebar-muted-foreground",
+        variant === "navigation" &&
+          "h-full [&_[data-slot=input]]:h-full [&_[data-slot=input]]:ps-8.5 [&_[data-slot=input]]:font-normal [&_[data-slot=input]]:placeholder:text-sidebar-foreground",
         className,
       )}
       unstyled
@@ -863,10 +869,20 @@ function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
+function SidebarMenu({
+  className,
+  layout = "list",
+  ...props
+}: React.ComponentProps<"ul"> & { layout?: "list" | "toolbar" }) {
   return (
     <ul
-      className={cn("flex w-full min-w-0 flex-col gap-1", className)}
+      className={cn(
+        "flex w-full min-w-0 gap-1",
+        layout === "toolbar"
+          ? "flex-row items-center @max-[16rem]:has-[[data-sidebar-update]]:gap-0"
+          : "flex-col",
+        className,
+      )}
       data-sidebar="menu"
       data-slot="sidebar-menu"
       {...props}
@@ -902,6 +918,9 @@ const sidebarMenuButtonVariants = cva(
       },
       variant: {
         default: "font-medium text-sidebar-muted-foreground/80",
+        navigation: "font-normal text-sidebar-foreground pointer-coarse:h-10",
+        utility:
+          "font-normal text-sidebar-foreground @max-[5.5rem]:size-8 @max-[5.5rem]:justify-center @max-[5.5rem]:p-0",
         outline: "bg-sidebar-control-surface ring-1 ring-sidebar-border",
       },
     },

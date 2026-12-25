@@ -17,6 +17,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import {
   persistClientSettingsUpdate,
+  selectProjectFolders,
   useClientSettings,
   useClientSettingsHydrationStatus,
 } from "~/hooks/useSettings";
@@ -71,7 +72,11 @@ function LabsWarning({ targetHash }: { readonly targetHash: string }) {
   const gt = useGT();
   const accept = async () => {
     try {
-      await persistClientSettingsUpdate((current) => ({ ...current, labsWarningAccepted: true }));
+      await persistClientSettingsUpdate((current) => ({
+        ...current,
+        boringSidebarEnabled: selectProjectFolders(current),
+        labsWarningAccepted: true,
+      }));
     } catch {
       toastManager.add({ type: "error", title: gt`Couldn't save. Try again.` });
       return;
@@ -324,12 +329,12 @@ function GuestLinksRow() {
       managed={settings.guestSharingEnabled ? undefined : connectDenial}
       description={
         <T>
-          Share a thread with a guest who watches it live in a browser and sends messages you
-          approve. Needs Vertex Connect: sign in and link this machine in{" "}
+          Guests can watch a shared thread live in a browser and send messages you approve. Sign in
+          to Vertex Connect and link this machine in{" "}
           <Link to="/settings/access" className="underline underline-offset-2">
             Sharing & access
           </Link>
-          . Turning it off stops every guest link.
+          . Turning this off stops all guest links.
         </T>
       }
       control={

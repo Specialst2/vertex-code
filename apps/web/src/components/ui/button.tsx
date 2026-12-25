@@ -77,6 +77,8 @@ const buttonVariants = cva(
         overlay: "border-transparent bg-black/70 text-white/65 [:hover,[data-pressed]]:bg-black/90",
         secondary:
           "border-transparent bg-secondary text-secondary-foreground [:active,[data-pressed]]:bg-secondary/80 [:hover,[data-pressed]]:bg-secondary/90",
+        suggestion:
+          "border-border/80 text-xs font-normal text-muted-foreground sm:text-xs [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground pointer-coarse:h-10",
         "warning-outline":
           "border-warning/32 bg-warning-surface text-warning-foreground shadow-xs/5 [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:border-warning/40 [:hover,[data-pressed]]:bg-warning/16 dark:[:hover,[data-pressed]]:bg-warning/24",
       },
@@ -126,6 +128,8 @@ const inlineButtonVariants = cva(
         destructive: "text-destructive/80 hover:text-destructive",
         picker:
           "gap-1 text-foreground decoration-from-font underline-offset-4 data-popup-open:underline",
+        "muted-picker":
+          "gap-1.5 rounded-lg px-2 py-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground hover:no-underline data-popup-open:bg-accent motion-reduce:transition-none",
       },
     },
   },

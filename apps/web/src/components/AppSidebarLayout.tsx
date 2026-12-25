@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
 import {
@@ -480,6 +481,7 @@ export function AppSidebarLayout({
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
         className="h-dvh! min-h-0!"
+        data-vertex-labs={vertex.stage === "Labs" || undefined}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         data-window-fullscreen={isWindowFullscreen ? "" : undefined}
         storageKey="chat_thread_sidebar_open"
@@ -492,6 +494,7 @@ export function AppSidebarLayout({
               side="left"
               collapsible="offcanvas"
               data-app-sidebar=""
+              data-vertex-labs={vertex.stage === "Labs" || undefined}
               {...sidebarArea}
               role="navigation"
               aria-label={gt`Threads`}

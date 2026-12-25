@@ -1,4 +1,5 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -2145,6 +2146,12 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
+function messageRowPadding(row: Extract<TimelineRow, { kind: "message" }>) {
+  if (row.groupedWithNext) return "pb-1";
+  if (vertex.stage === "Labs") return row.message.role === "user" ? "pb-0" : "pb-2";
+  return row.message.role === "assistant" && !row.showAssistantMeta ? "pb-2" : "pb-4";
+}
+
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
@@ -2167,11 +2174,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           ? undefined
           : row.kind === "turn-fold" || row.kind === "working"
             ? "pb-1.5"
-            : row.kind === "message" && row.groupedWithNext
-              ? "pb-1"
-              : (row.kind === "message" &&
-                    row.message.role === "assistant" &&
-                    !row.showAssistantMeta) ||
+            : row.kind === "message"
+              ? messageRowPadding(row)
+              : (vertex.stage === "Labs" && row.kind === "assistant-meta") ||
                   row.kind === "worktree-setup" ||
                   row.kind === "context-compaction" ||
                   row.kind === "event" ||
@@ -2405,7 +2410,12 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   );
 
   return (
-    <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
+    <div
+      className={cn(
+        "group/timeline-row pe-0.5",
+        vertex.stage === "Labs" ? "py-1" : "border-b border-border/60 pb-2 pt-1",
+      )}
+    >
       <div className="relative flex items-center gap-1">
         <WorkDisclosure
           expanded={row.expanded}
@@ -2414,6 +2424,9 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
           agents={row.agents}
           label={error ? `${row.label} · ${error}` : row.label}
         />
+        {vertex.stage === "Labs" ? (
+          <span aria-hidden className="mx-2 h-px flex-1 bg-border/60" />
+        ) : null}
         <TimelineRowTimestamp
           createdAt={row.createdAt}
           timestampFormat={ctx.timestampFormat}

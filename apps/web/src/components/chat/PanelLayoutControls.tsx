@@ -1,10 +1,12 @@
 import {
   PanelBottomIcon,
+  SquareTerminalIcon,
   PanelRightIcon,
   SquareMenuIcon,
   Maximize2Icon,
   Minimize2Icon,
 } from "lucide-react";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { useGT } from "gt-react";
 import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 
@@ -123,7 +125,11 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
             size="sm"
             disabled={!terminalAvailable}
           >
-            <PanelBottomIcon className="size-4" />
+            {vertex.stage === "Labs" ? (
+              <SquareTerminalIcon aria-hidden className="size-4" />
+            ) : (
+              <PanelBottomIcon className="size-4" />
+            )}
           </Toggle>
         </SharedTooltipTrigger>
       ) : null}

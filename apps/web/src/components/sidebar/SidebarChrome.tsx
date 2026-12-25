@@ -52,6 +52,8 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
+const labs = vertex.stage === "Labs";
+
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
 }: {
@@ -194,6 +196,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 }
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+  if (labs) return <VertexMark aria-hidden className="size-4" />;
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
       <VertexMark aria-hidden className="self-center h-5 w-auto shrink-0" />
@@ -203,7 +206,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
           onBackdrop ? "text-white/70" : "text-muted-foreground",
         )}
       >
-        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
         {vertex.name}
       </span>
     </span>
@@ -214,17 +216,25 @@ function SidebarUtilityItem({
   icon,
   label,
   onClick,
+  showLabel = false,
 }: {
   icon: ReactNode;
   label: string;
   onClick: () => void;
+  showLabel?: boolean;
 }) {
   return (
-    <SidebarMenuItem className="shrink-0">
+    <SidebarMenuItem className={showLabel ? "@container min-w-8 flex-1" : "shrink-0"}>
       <SharedTooltipTrigger
         render={
-          <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
+          <SidebarMenuButton
+            aria-label={label}
+            onClick={onClick}
+            size={showLabel ? "default" : "icon"}
+            variant={showLabel ? "utility" : "default"}
+          >
             {icon}
+            {showLabel ? <span className="@max-[5.5rem]:hidden">{label}</span> : null}
           </SidebarMenuButton>
         }
         label={label}
@@ -282,11 +292,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   return (
     // Keep room for undo and updates at the minimum sidebar width.
     <SidebarMenu
-      className={cn(
-        "flex-row items-center",
-        "@max-[16rem]:has-[[data-sidebar-update]]:gap-0",
-        "@max-[14.5rem]:has-[[data-sidebar-update],[data-host-pressure]]:[&_[data-size=icon]]:max-w-6",
-      )}
+      layout="toolbar"
+      className="@max-[14.5rem]:has-[[data-sidebar-update],[data-host-pressure]]:[&_[data-size=icon]]:max-w-6"
     >
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
@@ -300,6 +307,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       ) : (
         <>
           <SidebarUtilityItem
+            showLabel={labs}
             icon={
               <>
                 <SettingsIcon />

@@ -2,7 +2,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { ContextMenuSource } from "@t3tools/contracts";
-import { ChevronDownIcon, PinIcon, PlusIcon } from "lucide-react";
+import { vertex } from "@t3tools/shared/vertexProduct";
+import { ChevronDownIcon, FolderIcon, FolderOpenIcon, PinIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo, useState } from "react";
 
@@ -142,6 +143,10 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         <ProjectFavicon
           project={group}
           fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
+          {...(vertex.stage === "Labs" && {
+            monogramTitle: "",
+            fallbackIcon: collapsed ? FolderIcon : FolderOpenIcon,
+          })}
           className="pointer-events-none size-4 shrink-0"
         />
         <SharedTooltipTrigger

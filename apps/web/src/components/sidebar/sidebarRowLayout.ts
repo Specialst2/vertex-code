@@ -1,6 +1,45 @@
-import type { SidebarRowToken } from "@t3tools/client-runtime/thread-row-layout";
+import {
+  isDefaultSidebarRowLayout as isDefaultLayout,
+  resolveSidebarRowLayout as resolveLayout,
+  storedSidebarRowLayout as storedLayout,
+  type SidebarRowLayout,
+  type SidebarRowToken,
+  type StoredSidebarRowLayout,
+} from "@t3tools/client-runtime/thread-row-layout";
+import { SIDEBAR_ROW_LINES } from "@t3tools/shared/sidebarRowLayout";
+import { vertex } from "@t3tools/shared/vertexProduct";
 
 export * from "@t3tools/client-runtime/thread-row-layout";
+
+const defaults =
+  vertex.stage === "Labs"
+    ? {
+        top: ["title", "time"],
+        middle: [],
+        bottom: [
+          "projectIcon",
+          "projectName",
+          "environment:compact",
+          "spacer",
+          "terminals",
+          "subagents",
+          "pullRequest",
+          "issues",
+          "agents",
+        ],
+        hidden: ["branch:wide"],
+      }
+    : undefined;
+
+export const resolveSidebarRowLayout = (stored: StoredSidebarRowLayout) =>
+  resolveLayout(
+    stored,
+    SIDEBAR_ROW_LINES.some((line) => stored[line]?.length) ? undefined : defaults,
+  );
+export const DEFAULT_SIDEBAR_ROW_LAYOUT = resolveSidebarRowLayout({});
+export const isDefaultSidebarRowLayout = (layout: SidebarRowLayout) =>
+  isDefaultLayout(layout, defaults);
+export const storedSidebarRowLayout = (layout: SidebarRowLayout) => storedLayout(layout, defaults);
 
 const SHARED_TEXT_CLASS_NAME = "min-w-0 max-w-max basis-0 grow-[100]";
 

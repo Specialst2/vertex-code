@@ -3,7 +3,8 @@ import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
-import { CircleAlertIcon } from "lucide-react";
+import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
 import {
@@ -220,8 +221,22 @@ export function ComposerControlsBar(props: {
         "group/model-trigger",
         MODEL_TRIGGER_STATES,
         composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
+        vertex.stage === "Labs" && "rounded-full font-normal",
       )}
-      triggerSuffix={effort.suffix}
+      triggerSuffix={
+        vertex.stage === "Labs" && !composerControlsCollapsed ? (
+          <>
+            {effort.suffix}
+            <ChevronDownIcon
+              aria-hidden="true"
+              data-composer-control-chevron
+              className="size-3.5 text-muted-foreground motion-safe:transition-transform group-data-popup-open/model-trigger:rotate-180"
+            />
+          </>
+        ) : (
+          effort.suffix
+        )
+      }
       triggerDetail={effort.detail}
       triggerShortcuts={
         pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"

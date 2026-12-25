@@ -143,8 +143,8 @@ export function HomeWidgetTimelineRow() {
         </p>
         <p className="text-muted-foreground text-xs">
           <T>
-            Home Screen widgets aren't supported on this platform. The next version of the Vertex Code
-            phone app can add this widget.
+            Home Screen widgets aren't supported on this platform. The next version of the Vertex
+            Code phone app can add this widget.
           </T>
         </p>
       </div>
@@ -278,8 +278,9 @@ function AssistantMessageMeta({
   return (
     <div
       className={cn(
-        "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
-        alwaysVisible
+        "flex items-center text-xs tabular-nums transition-opacity duration-200",
+        vertex.stage === "Labs" ? "-ms-1 gap-0.5 text-muted-foreground" : "gap-2",
+        alwaysVisible || vertex.stage === "Labs"
           ? "opacity-100"
           : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
         className,
@@ -304,7 +305,16 @@ function AssistantMessageMeta({
       )}
       {!message.streaming && (
         <SharedTooltipTrigger
-          render={<p className="text-muted-foreground text-xs tabular-nums" />}
+          render={
+            <p
+              className={cn(
+                "text-muted-foreground text-xs tabular-nums",
+                vertex.stage === "Labs" &&
+                  !alwaysVisible &&
+                  "ms-1 opacity-0 transition-opacity pointer-coarse:opacity-100 group-focus-within/assistant:opacity-100 group-hover/assistant:opacity-100",
+              )}
+            />
+          }
           label={formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat, m)}
         >
           {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat, undefined, undefined, m)}

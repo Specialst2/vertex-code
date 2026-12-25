@@ -13,6 +13,7 @@ import {
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
@@ -361,6 +362,7 @@ import {
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
+import { DraftStarters } from "./chat/DraftStarters";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { pendingDraftWork } from "./chat/pendingDraftWork";
 import {
@@ -382,6 +384,9 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
+import { OpenInPicker } from "./chat/OpenInPicker";
+import { FileDiffIcon } from "lucide-react";
+import { Button } from "./ui/button";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -2346,6 +2351,12 @@ export default function ChatView(props: ChatViewProps) {
     scheduleComposerFocusStable();
   };
   const insertArtifactTemplateStable = useStableCallback(insertArtifactTemplate);
+  const insertDraftStarter = useStableCallback((prompt: string) => {
+    const composer = composerRef.current;
+    if (!composer || composer.readSnapshot().value.trim() || composer.hasPendingAttachments())
+      return;
+    if (composer.insertTextAtEnd(prompt)) composer.focusAtEnd();
+  });
   const sendAppMessage = async (text: string) => {
     if (!isServerThread || activeThreadId === null) {
       throw new Error(gt`Messages from apps need a started thread.`);
@@ -4224,7 +4235,43 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
-            />
+            >
+              {vertex.stage === "Labs" && activeProject && !rightPanelOpen && !threadPanelOpen && (
+                <div className="hidden shrink-0 items-center gap-2 [-webkit-app-region:no-drag] @xl/header-actions:flex">
+                  {showOpenInPicker &&
+                    (availableEditors.length > 0 || remoteOpenState.mode === "remote-links") && (
+                      <OpenInPicker
+                        environmentId={openInEnvironmentId}
+                        availableEditors={availableEditors}
+                        openInCwd={gitCwd}
+                        openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
+                          keybindings,
+                          "editor.openFavorite",
+                        )}
+                      />
+                    )}
+                  {diffAvailable && !activeProjectIsScratch && (
+                    <Button
+                      type="button"
+                      variant="ghost-muted"
+                      size="compact"
+                      onClick={addDiffSurfaceStable}
+                      aria-label={
+                        gitStatusQuery.data?.hasWorkingTreeChanges
+                          ? gt`Open diff for uncommitted changes`
+                          : gt`Open diff`
+                      }
+                    >
+                      <FileDiffIcon aria-hidden className="size-4" />
+                      {gt`Diff`}
+                      {gitStatusQuery.data?.hasWorkingTreeChanges && (
+                        <span className="size-1.5 rounded-full bg-info" aria-hidden />
+                      )}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </ChatHeader>
           </header>
         )}
 
@@ -4740,6 +4787,22 @@ export default function ChatView(props: ChatViewProps) {
                           </div>
                         </div>
                       </ComposerSurface.Shell>
+                      {vertex.stage === "Labs" &&
+                        isDraftHeroState &&
+                        draftId &&
+                        activeProject &&
+                        !activeProjectIsScratch &&
+                        canOperateThread &&
+                        canRunThreadCommand &&
+                        !isSendBusy &&
+                        !backgroundSubmissionPending &&
+                        composerBannerItems.length === 0 && (
+                          <DraftStarters
+                            draftId={draftId}
+                            isGitRepo={isGitRepo}
+                            onPick={insertDraftStarter}
+                          />
+                        )}
                       {isDraftHeroState && composerBannerItems.length > 0 ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.
                         // Short windows keep the notice in flow so it can use the space above.

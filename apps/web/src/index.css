@@ -1412,6 +1412,41 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+:root:not([data-theme-id]) [data-vertex-labs] {
+  --background: #fff;
+  --app-chrome-background: var(--background);
+  --message-surface: #f3f3f3;
+  --sidebar: #f7f7f7;
+  --sidebar-stage-fade: var(--sidebar);
+  --sidebar-row-hover: rgb(0 0 0 / 4%);
+  --sidebar-row-active: rgb(0 0 0 / 7%);
+  --sidebar-row-selected: var(--sidebar-row-active);
+  --sidebar-border: rgb(0 0 0 / 6%);
+  --shadow-composer: 0 1px 3px rgb(0 0 0 / 5%), 0 5px 16px rgb(0 0 0 / 3%);
+
+  @variant dark {
+    --background: #212121;
+    --surface-raised: #303030;
+    --card: var(--surface-raised);
+    --popover: #2a2a2a;
+    --message-surface: #333;
+    --sidebar: #181818;
+    --sidebar-row-hover: rgb(255 255 255 / 6%);
+    --sidebar-row-active: rgb(255 255 255 / 10%);
+    --sidebar-border: rgb(255 255 255 / 5%);
+    --code-background: #191919;
+  }
+}
+
+:root:not([data-chat-width="wide"], [data-chat-width="full"]) [data-vertex-labs] {
+  --chat-content-max-width: 48rem;
+}
+
+[data-vertex-labs] [data-message-role] .chat-markdown {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
 /* Modified files get a muted blue so added and deleted files lead. Built from the info token,
    which themes do not override, so it stays blue in every theme. */
 :root {
@@ -1724,6 +1759,7 @@ html[data-theme-id="t3-chat"] [data-app-sidebar] {
 
 /* Recompute contrast wherever a subtree owns its own semantic color palette. */
 :root,
+[data-vertex-labs],
 [data-app-sidebar] {
   --contrast-toolbar-foreground: color-mix(
     in oklab,

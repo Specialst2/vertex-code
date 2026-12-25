@@ -13,6 +13,7 @@ import {
   type OrchestrationV2ThreadLaunchInput,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import type * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -150,6 +151,90 @@ it("a new draft does not load its reserved thread before the server lists it", a
   // A 404 here marks the thread deleted, and the view never loads it once the send creates it.
   expect(threadRequests).toEqual([]);
 });
+
+it.runIf(vertex.stage === "Labs")(
+  "picks an editable project prompt and adds file context without sending",
+  async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    using _environment = installFakeEnvironment([], {
+      acceptCommands: true,
+      providers: [
+        {
+          ...CODEX_PROVIDER,
+          skills: [{ name: "review", path: "/skills/review/SKILL.md", enabled: true }],
+        },
+      ],
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await page.viewport(1280, 800);
+    const draftId = DraftId.make("draft-starters");
+    useComposerDraftStore
+      .getState()
+      .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId);
+    const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const editor = page.getByTestId("composer-editor");
+    const explain = page.getByRole("button", { name: "Explain this project" });
+    await userEvent.click(explain);
+    await expect.element(editor).toHaveFocus();
+    expect(editor.element().textContent).toMatch(/^Walk me through this project\./);
+    await expect.element(explain).not.toBeInTheDocument();
+    const addContext = page.getByRole("button", { name: "Attach files or add context" });
+    await userEvent.click(addContext);
+    await userEvent.click(page.getByRole("menuitem", { name: "Mention a file" }));
+    await expect.element(editor).toHaveFocus();
+    await vi.waitFor(() =>
+      expect(readComposerDraftPrompt(draftId)).toMatch(/^Walk me through this project.* @$/),
+    );
+    for (const [action, trigger] of [
+      ["Use a skill", "$"],
+      ["Slash commands", "/"],
+    ] as const) {
+      await userEvent.keyboard("{Escape}{Backspace}");
+      await userEvent.click(addContext);
+      await userEvent.click(page.getByRole("menuitem", { name: action }));
+      await expect.element(editor).toHaveFocus();
+      await vi.waitFor(() =>
+        expect(readComposerDraftPrompt(draftId)?.endsWith(" " + trigger)).toBe(true),
+      );
+    }
+    expect(dispatchedCommands().some((command) => command.type === "message.dispatch")).toBe(false);
+  },
+);
+
+it.runIf(vertex.stage === "Labs")(
+  "opens enabled Workflows and Tools from the sidebar",
+  async () => {
+    using _environment = installFakeEnvironment([], {
+      settings: { workflowsEnabled: true, mcpGatewayEnabled: true },
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await page.viewport(1280, 800);
+    const draftId = DraftId.make("draft-tools");
+    useComposerDraftStore
+      .getState()
+      .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId);
+    const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Workflows", exact: true }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/workflows"));
+    await router.navigate({ to: "/draft/$draftId", params: { draftId } });
+    await userEvent.click(page.getByRole("button", { name: "Tools", exact: true }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/settings/tools"));
+  },
+);
 
 it("shares permission changes across existing chats and new drafts on the next send", async () => {
   using stack = new DisposableStack();
@@ -475,7 +560,10 @@ it("a file picked after the phone composer collapses still attaches", async () =
   const editor = page.getByTestId("composer-editor");
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   await userEvent.click(editor);
-  await expect.element(page.getByRole("button", { name: "Attach files" })).toBeVisible();
+  const attachFiles = page.getByRole("button", {
+    name: vertex.stage === "Labs" ? "Attach files or add context" : "Attach files",
+  });
+  await expect.element(attachFiles).toBeVisible();
   const input = document.querySelector<HTMLInputElement>(
     'form[data-chat-composer-form] input[type="file"]',
   );
@@ -483,7 +571,7 @@ it("a file picked after the phone composer collapses still attaches", async () =
 
   // Opening the native picker blurs the editor, which collapses the phone composer.
   (editor.element() as HTMLElement).blur();
-  await expect.element(page.getByRole("button", { name: "Attach files" })).not.toBeInTheDocument();
+  await expect.element(attachFiles).not.toBeInTheDocument();
   const files = new DataTransfer();
   files.items.add(new File([PNG], "picked.png", { type: "image/png" }));
   input!.files = files.files;
@@ -1262,7 +1350,13 @@ it("opening the right panel keeps the chat on screen", async () => {
   });
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
 
-  act(() => useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "diff"));
+  if (vertex.stage === "Labs") {
+    await userEvent.click(page.getByRole("button", { name: "Open diff", exact: true }));
+  } else {
+    act(() =>
+      useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "diff"),
+    );
+  }
 
   // The chat once rendered forever here, and the app's error screen replaced both.
   await vi.waitFor(() =>

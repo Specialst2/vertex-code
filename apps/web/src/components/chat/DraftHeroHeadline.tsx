@@ -10,8 +10,9 @@ import {
 } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { T, useGT, Var } from "gt-react";
-import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
+import { ChevronDownIcon, FolderIcon, FolderPlusIcon, ListTreeIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
@@ -251,13 +252,24 @@ export function DraftHeroHeadline({
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
-      {hasResolvedProject && !isScratchDraft ? (
+      {vertex.stage === "Labs" && hasResolvedProject && !isScratchDraft ? (
+        <div className="flex w-full flex-col items-center gap-1.5 pb-1">
+          <h1 className="text-center text-2xl font-medium tracking-tight text-foreground sm:text-3xl sm:leading-tight [@media(max-height:30rem)]:sr-only">
+            <T>Let’s build</T>
+          </h1>
+          <div className="flex max-w-full items-center text-lg tracking-tight sm:text-xl">
+            {projectSelector}
+          </div>
+        </div>
+      ) : hasResolvedProject && !isScratchDraft ? (
         <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
           {projectSelector}
         </DraftHeroProjectHeading>
       ) : (
         <h1 className="w-full text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl">
-          {isScratchDraft ? (
+          {isScratchDraft && vertex.stage === "Labs" ? (
+            <T>What should we work on?</T>
+          ) : isScratchDraft ? (
             <T>What would you like to build?</T>
           ) : canChooseProject ? (
             <T>
@@ -273,7 +285,9 @@ export function DraftHeroHeadline({
           {isScratchDraft ? projectSelector : orStartWithoutProject}
         </p>
       )}
-      {(!activeProjectRef || activeProjectRef.environmentId === primaryEnvironmentId) && <StudioStatus />}
+      {(!activeProjectRef || activeProjectRef.environmentId === primaryEnvironmentId) && (
+        <StudioStatus />
+      )}
       {groupName === null || !sendsToGroup ? null : (
         <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
           <ListTreeIcon aria-hidden className="size-4 shrink-0" />
@@ -426,15 +440,24 @@ function DraftHeroProjectPicker({
         <TooltipTrigger
           render={
             <ComboboxTrigger
-              render={<InlineButton tone="picker" />}
+              render={<InlineButton tone={vertex.stage === "Labs" ? "muted-picker" : "picker"} />}
               // A combobox is named only by attributes, never by the project name inside it.
               aria-label={triggerLabel}
               data-draft-project-trigger=""
-              className="pointer-events-auto min-w-0 max-w-full align-baseline"
+              className="group/project-picker pointer-events-auto min-w-0 max-w-full align-baseline"
             />
           }
         >
+          {vertex.stage === "Labs" && !isScratchDraft && (
+            <FolderIcon aria-hidden className="size-[0.94em] shrink-0" />
+          )}
           <DraftProjectName value={triggerLabel} singleLine />
+          {vertex.stage === "Labs" && (
+            <ChevronDownIcon
+              aria-hidden
+              className="size-4 shrink-0 motion-safe:transition-transform group-data-popup-open/project-picker:rotate-180"
+            />
+          )}
         </TooltipTrigger>
         {resolvedProjectTitle && !isScratchDraft ? (
           <TooltipPopup side="top" dir={textDirection(resolvedProjectTitle)}>

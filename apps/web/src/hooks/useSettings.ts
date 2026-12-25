@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { vertex } from "@t3tools/shared/vertexProduct";
 import { useRef, useSyncExternalStore, use } from "react";
 import { useSyncExternalStoreWithSelector } from "use-sync-external-store/with-selector";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
@@ -278,6 +279,12 @@ function splitPatch(patch: UnifiedSettingsPatch): {
 
 export function getClientSettings(): ClientSettings {
   return getClientSettingsSnapshot();
+}
+
+export function selectProjectFolders(settings: ClientSettings): boolean {
+  return vertex.stage === "Labs" && !settings.labsWarningAccepted
+    ? true
+    : settings.boringSidebarEnabled;
 }
 
 export function isClientSettingsHydrated(): boolean {
