@@ -173,6 +173,7 @@ interface OpenPiOptions {
   readonly initialNativeThreadId?: string;
   readonly backgroundCompaction?: Effect.Effect<boolean>;
   readonly promptSuggestions?: Effect.Effect<boolean>;
+  readonly isThreadViewed?: (threadId: ThreadId) => boolean;
   readonly setup?: (fake: FakePi) => void;
 }
 
@@ -197,6 +198,7 @@ const openPiSession = Effect.fn("PiTest.openSession")(function* (options: OpenPi
     ...(options.promptSuggestions === undefined
       ? {}
       : { promptSuggestions: options.promptSuggestions }),
+    ...(options.isThreadViewed === undefined ? {} : { isThreadViewed: options.isThreadViewed }),
     ...(options.initialNativeThreadId === undefined
       ? {}
       : { initialNativeThreadId: options.initialNativeThreadId }),
@@ -3200,6 +3202,38 @@ describe("PiAdapter", () => {
 
       yield* fake.emit(pi.settled());
       assert.equal((yield* turn.awaitTerminal()).status, "completed");
+    }),
+  );
+
+  piTest(
+    "does not fork a session for a prompt suggestion when nobody is viewing the thread",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const sessionFile = `${dir}/live.jsonl`;
+      yield* fs.writeFileString(
+        sessionFile,
+        JSON.stringify({ type: "session", version: 3, id: "s", cwd: dir }) + "\n",
+      );
+      const fake = yield* makeFakePi({ initialSessionFile: sessionFile });
+      const forkFake = yield* makeFakePi();
+      const checked: ThreadId[] = [];
+      const { thread } = yield* openPi({
+        fake,
+        forkFake,
+        model: "openai/model-a",
+        promptSuggestions: Effect.succeed(true),
+        isThreadViewed: (id) => {
+          checked.push(id);
+          return false;
+        },
+      });
+      const turn = yield* thread.startTurn("Finish the patch.");
+      yield* fake.takeRequest("prompt");
+      yield* fake.emitTurnEnd();
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.deepEqual(checked, [THREAD_ID]);
+      assert.deepEqual(forkFake.allRequests(), []);
     }),
   );
 

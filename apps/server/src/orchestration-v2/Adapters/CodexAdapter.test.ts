@@ -656,6 +656,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
     readonly models?: CodexAdapter.CodexAdapterOptions["models"];
     readonly sampleUsage?: CodexAdapter.CodexAdapterOptions["sampleUsage"];
     readonly promptSuggestions?: Effect.Effect<boolean>;
+    readonly isThreadViewed?: (threadId: ThreadId) => boolean;
     readonly backgroundCompaction?: Effect.Effect<boolean>;
     readonly attachmentsDir?: string;
     readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
@@ -716,6 +717,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
     modelSelection: CODEX_TEST_MODEL_SELECTION,
     runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, ...options.runtimePolicy },
     promptSuggestions: options.promptSuggestions ?? Effect.succeed(false),
+    ...(options.isThreadViewed === undefined ? {} : { isThreadViewed: options.isThreadViewed }),
     backgroundCompaction: options.backgroundCompaction ?? Effect.succeed(false),
   });
   const thread =
@@ -2057,6 +2059,37 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         prompt: PROMPT_SUGGESTION_INSTRUCTION,
         turnTrigger: "automation",
       });
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("only samples a viewed user's turn and rechecks the audience on each turn", () =>
+    Effect.gen(function* () {
+      const viewed = new Set<ThreadId>();
+      const { thread, controller, harness } = yield* openCodexHarness({
+        scenario: "suggestion-audience",
+        promptSuggestions: Effect.succeed(true),
+        isThreadViewed: (id) => viewed.has(id),
+        client: {
+          onRequest: (method, _params, _ctrl, fallback) =>
+            method === "thread/sample" ? Effect.succeed({ text: "Run tests" }) : fallback(),
+        },
+      });
+      yield* thread.turn("Finish in the background.");
+      yield* Effect.yieldNow;
+      viewed.add(thread.threadId);
+      yield* thread.turn("Automatic continuation", {
+        createdBy: "agent",
+        creationSource: "provider",
+      });
+      yield* thread.turn("Scheduled run", { scheduledTaskId: ScheduledTaskId.make("daily") });
+      yield* thread.turn("Thread update", { senderThreadId: ThreadId.make("other") });
+      const { turn } = yield* thread.turn("Check this patch.");
+      const suggestion = yield* harness.awaitEventOf("prompt_suggestion.updated");
+      assert.equal(suggestion.runId, turn.runId);
+      assert.lengthOf(
+        controller.requests().filter((r) => r.method === "thread/sample"),
+        1,
+      );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

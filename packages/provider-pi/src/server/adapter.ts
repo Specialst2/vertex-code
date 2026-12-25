@@ -8,7 +8,6 @@ import { readToolOutputImage } from "@t3tools/shared/toolOutput";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import * as Predicate from "effect/Predicate";
 import {
-  isDelegatedAppThread,
   ProviderDriverKind,
   type ChatAttachment,
   type ModelSelection,
@@ -52,6 +51,7 @@ import {
   makeLatestPromptSampler,
   offerablePromptSuggestion,
   PROMPT_SUGGESTION_INSTRUCTION,
+  shouldSuggestNextPrompt,
 } from "@t3tools/provider-core/server/promptSuggestion";
 import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
@@ -2355,8 +2355,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           if (
             !interrupted &&
             sessionFile != null &&
-            !(message.createdBy === "agent" && message.creationSource === "provider") &&
-            !isDelegatedAppThread(turn.turnInput.appThread) &&
+            shouldSuggestNextPrompt(turn.turnInput, input.isThreadViewed) &&
             !message.text.trim().startsWith("/")
           ) {
             yield* runPromptSampler(
@@ -3465,6 +3464,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               ? {}
               : { environment: { [T3_PI_CACHE_SESSION_ID_ENV]: liveSessionId } }),
           });
+          if (input.isThreadViewed?.(source.threadId) === false) return;
           yield* copy.request({ type: "prompt", message: PROMPT_SUGGESTION_INSTRUCTION });
           const replyText = (yield* Deferred.await(reply)) ?? "";
           // Stripping ANSI alone would leave any decorated extension text in the suggestion.

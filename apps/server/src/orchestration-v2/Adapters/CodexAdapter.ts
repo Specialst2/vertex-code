@@ -18,6 +18,7 @@ import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts"
 import {
   offerablePromptSuggestion,
   PROMPT_SUGGESTION_INSTRUCTION,
+  shouldSuggestNextPrompt,
 } from "@t3tools/provider-core/server/promptSuggestion";
 import {
   mcpToolPresentation,
@@ -3004,7 +3005,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
 
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
         // Best effort: older Codex lacks thread/sample, and a sample fails once the user sends again.
-        // Delegated threads share this session but have no one typing, so they never sample.
         const samplePromptSuggestion = Effect.fn("CodexAdapter.samplePromptSuggestion")(
           function* (
             context: ActiveCodexTurnContext,
@@ -3012,7 +3012,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             nativeTurnId: string,
           ) {
             if (
-              isDelegatedAppThread(context.input.appThread) ||
+              !shouldSuggestNextPrompt(context.input, input.isThreadViewed) ||
               !(yield* promptSuggestionsEnabled)
             ) {
               return;

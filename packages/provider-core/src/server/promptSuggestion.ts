@@ -5,7 +5,23 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type * as Scope from "effect/Scope";
 
-import type { ProviderAdapterTurnInput } from "./ProviderAdapter.ts";
+import type {
+  ProviderAdapterOpenSessionInput,
+  ProviderAdapterTurnInput,
+} from "./ProviderAdapter.ts";
+
+export function shouldSuggestNextPrompt(
+  turn: Pick<ProviderAdapterTurnInput, "appThread" | "message" | "threadId">,
+  isThreadViewed: ProviderAdapterOpenSessionInput["isThreadViewed"],
+): boolean {
+  return (
+    turn.message.createdBy === "user" &&
+    turn.message.scheduledTaskId === undefined &&
+    turn.message.senderThreadId === undefined &&
+    !isDelegatedAppThread(turn.appThread) &&
+    (isThreadViewed?.(turn.threadId) ?? true)
+  );
+}
 
 /** Instruction for providers that predict the next prompt by sampling a throwaway turn. */
 export const PROMPT_SUGGESTION_INSTRUCTION =
