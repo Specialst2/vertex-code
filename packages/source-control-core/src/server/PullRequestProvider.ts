@@ -359,6 +359,17 @@ export interface ProviderRepositoryRef {
   readonly host: string;
 }
 
+export interface ProviderWorkflowRunTarget {
+  readonly runId: number;
+  readonly attempt: number;
+  readonly headSha: string;
+  readonly timeoutSeconds: number;
+}
+
+export type ProviderWorkflowRunResult =
+  | { readonly status: "completed"; readonly conclusion: string; readonly detail: string | null }
+  | { readonly status: "unresolved"; readonly conclusion: null; readonly detail: string };
+
 export type ProviderArtifactsInput = ProviderRepositoryRef &
   Pick<PullRequestArtifactsInput, "number" | "page" | "headSha">;
 
@@ -635,6 +646,9 @@ export interface PullRequestProviderApi {
     },
   ) => Effect.Effect<ProviderChangeRequestSummary | void, PullRequestProviderError>;
 
+  readonly waitForWorkflowRun?: (
+    input: ProviderRepositoryRef & ProviderWorkflowRunTarget,
+  ) => Effect.Effect<ProviderWorkflowRunResult, PullRequestProviderError>;
   /** Tails of the named checks' logs. A check the host holds no log for gets a `detail`. */
   readonly getCheckLogs?: (
     input: ProviderRepositoryRef & {

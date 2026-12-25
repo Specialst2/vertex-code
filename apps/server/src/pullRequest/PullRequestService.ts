@@ -101,6 +101,8 @@ import {
   type ProviderRemarkCursor,
   type ProviderCheckLog,
   type ProviderCheckRerun,
+  type ProviderWorkflowRunResult,
+  type ProviderWorkflowRunTarget,
   type ProviderDiffFilePaths,
   type ProviderFilterOptionPage,
   type ProviderListCursor,
@@ -287,9 +289,8 @@ export class PullRequestService extends Context.Service<
     /** Emits when the host reports a change; empty where the host has no event feed. */
     /** Resolves the project when run, so a caller's shared project reads cover it. */
     readonly changes: (input: PullRequestRef) => Effect.Effect<Stream.Stream<void>>;
-    /** Whether the project's checkout is on a forge T3 reads change requests from. */
-    readonly servesProject: (projectId: ProjectId) => Effect.Effect<boolean>;
-    /** The project as `servesProject` sees it: identity resolved, its forge refined. */
+    readonly projectForge: (projectId: ProjectId) => Effect.Effect<ProjectForge>;
+    /** The project as `projectForge` sees it: identity resolved, its forge refined. */
     readonly addressedProject: (
       projectId: ProjectId,
     ) => Effect.Effect<OrchestrationProjectShell | undefined, PullRequestError>;
@@ -315,6 +316,15 @@ export class PullRequestService extends Context.Service<
     readonly runAction: (
       input: PullRequestActionInput,
     ) => Effect.Effect<PullRequestSummary | undefined, PullRequestError>;
+    readonly waitForWorkflowRun: (
+      input: ProviderWorkflowRunTarget & {
+        readonly projectId: ProjectId;
+        readonly repository: string;
+      },
+    ) => Effect.Effect<
+      ProviderWorkflowRunResult & { readonly url: string | null },
+      PullRequestError
+    >;
     /** Tails of the failing checks' logs, or only the named check's. */
     readonly checkLogs: (
       input: PullRequestRef & { readonly check?: string; readonly tailLines: number },
@@ -389,6 +399,11 @@ const ACTION_ACCESS_REFUSALS: Record<PullRequestAction, string> = {
 
 const REVIEWER_REQUEST_REFUSAL = "You need write access on this repository to ask for a review.";
 const LABEL_CHANGE_REFUSAL = "You need triage access on this repository to change its labels.";
+
+export interface ProjectForge {
+  readonly forge: boolean;
+  readonly workflowRunWait: boolean;
+}
 
 export interface SupportedProject {
   readonly cursorKey: string;
@@ -762,6 +777,9 @@ function withRateLimitBackoff(
       ? {}
       : { getFileRevisions: wrap("getFileRevisions", api.getFileRevisions) }),
     runAction: interactive("runAction", api.runAction),
+    ...(api.waitForWorkflowRun === undefined
+      ? {}
+      : { waitForWorkflowRun: wrap("waitForWorkflowRun", api.waitForWorkflowRun) }),
     ...(api.getCheckLogs === undefined
       ? {}
       : { getCheckLogs: interactive("getCheckLogs", api.getCheckLogs) }),
@@ -1509,10 +1527,13 @@ const make = Effect.gen(function* () {
     resolveCanonicalRef(input).pipe(Effect.map(({ ref }) => ref));
 
   // A failed read keeps the tools: their calls report the failure.
-  const servesProject: PullRequestService["Service"]["servesProject"] = (projectId) =>
+  const projectForge: PullRequestService["Service"]["projectForge"] = (projectId) =>
     listWorkspaceProjects({ projectId }).pipe(
-      Effect.map(({ supported }) => supported.length > 0),
-      Effect.orElseSucceed(() => true),
+      Effect.map(({ supported }) => ({
+        forge: supported.length > 0,
+        workflowRunWait: supported.some(({ api }) => api.waitForWorkflowRun !== undefined),
+      })),
+      Effect.orElseSucceed(() => ({ forge: true, workflowRunWait: false })),
     );
 
   const addressedProject: PullRequestService["Service"]["addressedProject"] = (projectId) =>
@@ -4894,6 +4915,47 @@ const make = Effect.gen(function* () {
     }));
   });
 
+  const waitForWorkflowRun: PullRequestService["Service"]["waitForWorkflowRun"] = Effect.fn(
+    "PullRequestService.waitForWorkflowRun",
+  )(function* ({ projectId, repository, ...target }) {
+    const { supported } = yield* listWorkspaceProjects({ projectId });
+    const matches = supported.filter(
+      (candidate) =>
+        candidate.project.id === projectId &&
+        candidate.repository.toLowerCase() === repository.toLowerCase() &&
+        candidate.api.waitForWorkflowRun !== undefined,
+    );
+    const project = matches[0];
+    if (matches.length !== 1 || project?.api.waitForWorkflowRun === undefined) {
+      return {
+        status: "unresolved" as const,
+        conclusion: null,
+        url: null,
+        detail: "This project needs one matching repository with workflow access.",
+      };
+    }
+    const url = `https://${project.host}/${project.repository}/actions/runs/${target.runId}/attempts/${target.attempt}`;
+    return yield* project.api
+      .waitForWorkflowRun({
+        ...target,
+        repository: project.repository,
+        host: project.host,
+        cwd: project.project.workspaceRoot,
+      })
+      .pipe(
+        Effect.provideService(SourceControlRateLimit.Interactive, false),
+        Effect.match({
+          onSuccess: (result) => ({ ...result, url }),
+          onFailure: (error) => ({
+            status: "unresolved" as const,
+            conclusion: null,
+            url,
+            detail: error.detail,
+          }),
+        }),
+      );
+  });
+
   const DEFAULT_CHECK_LOGS = 5;
   const checkLogs: PullRequestService["Service"]["checkLogs"] = Effect.fn(
     "PullRequestService.checkLogs",
@@ -5216,7 +5278,8 @@ const make = Effect.gen(function* () {
       Cache.get(artifactsCache, [refCacheKey(input), input.page, input.headSha] as const),
     ),
     changes,
-    servesProject,
+    projectForge,
+    waitForWorkflowRun,
     addressedProject,
     preview: credentialCached(preview),
     threadComments,

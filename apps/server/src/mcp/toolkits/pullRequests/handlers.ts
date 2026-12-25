@@ -1688,6 +1688,23 @@ const make = Effect.gen(function* () {
         );
       }),
     ),
+    ci_wait_for_run: McpToolAccess.readsAsCaller((input) =>
+      Effect.gen(function* () {
+        const thread = yield* requireThread(PullRequestForgeError, undefined);
+        if (!McpInvocationContext.hiddenWithoutWorkflowRunWait()) {
+          return yield* new PullRequestForgeError({
+            detail: "Workflow waits are unavailable for this caller.",
+          });
+        }
+        return yield* pullRequests
+          .waitForWorkflowRun({
+            ...input,
+            projectId: thread.projectId,
+            timeoutSeconds: input.timeoutSeconds ?? 600,
+          })
+          .pipe(Effect.mapError(forgeFailure));
+      }),
+    ),
     ci_logs: McpToolAccess.reads((input) =>
       Effect.gen(function* () {
         const { target, ref } = yield* locate(input);

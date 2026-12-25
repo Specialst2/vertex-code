@@ -7,6 +7,19 @@ import {
 } from "./CodexDeveloperInstructions.ts";
 
 describe("buildCodexAdditionalContext", () => {
+  it("reserves a single standalone Actions wait for explicit requests and keeps PR watches separate", () => {
+    const text = buildCodexAdditionalContext({ model: "test" }).t3_code_runtime!.value;
+    NodeAssert.match(text, /For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup/);
+    NodeAssert.match(text, /call watch_pull_request and end the turn/);
+    NodeAssert.match(text, /Children never watch even if asked/);
+    NodeAssert.match(text, /Standalone CI: status only unless asked to wait/);
+    NodeAssert.match(
+      text,
+      /ci_wait_for_run once if listed, else a permitted bounded wait on the same connection/,
+    );
+    NodeAssert.match(text, /Report unresolved status, never assume success/);
+  });
+
   it("keeps tool routing and private credential handling while omitting unavailable features", () => {
     const context = (enabled: boolean) =>
       Object.values(

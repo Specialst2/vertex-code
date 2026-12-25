@@ -117,7 +117,7 @@ const layerLiveThreadShell = Layer.effect(
 
 const makeLayerPullRequestsSupport = (
   prefix: string,
-  servesProject: PullRequestService.PullRequestService["Service"]["servesProject"],
+  projectForge: PullRequestService.PullRequestService["Service"]["projectForge"],
 ) => {
   const layerSupport = makeLayerMcpSupport(prefix);
   const layerPullRequests = PullRequestService.layer.pipe(
@@ -131,7 +131,7 @@ const makeLayerPullRequestsSupport = (
     Effect.map(PullRequestService.PullRequestService, (real) =>
       PullRequestService.PullRequestService.of({
         ...real,
-        servesProject,
+        projectForge,
       }),
     ),
   ).pipe(Layer.provide(layerPullRequests));
@@ -1477,7 +1477,11 @@ it.effect(
         const registry = Context.get(registryContext, McpSessionRegistry.McpSessionRegistry);
         const supportContext = yield* Layer.build(
           makeLayerPullRequestsSupport("t3-mcp-pr-list-", (projectId) =>
-            Effect.succeed(projectId !== "project-noForgeToken"),
+            Effect.succeed({
+              forge: projectId !== "project-noForgeToken",
+              workflowRunWait:
+                projectId === "project-parentToken" || projectId === "project-childToken",
+            }),
           ),
         );
         const eventSink = Context.get(supportContext, EventSink.EventSinkV2);
@@ -1496,6 +1500,7 @@ it.effect(
         const parentToken = yield* issueFor("parentToken", false);
         const childToken = yield* issueFor("childToken", true);
         const noForgeToken = yield* issueFor("noForgeToken", false);
+        const otherForgeToken = yield* issueFor("otherForgeToken", false);
         const serverLayer = McpHttpServer.layerMcpTransport(
           McpHttpServer.layerPullRequestsToolkit,
         ).pipe(
@@ -1506,9 +1511,10 @@ it.effect(
           Layer.build,
         );
         const httpClient = yield* HttpClient.HttpClient;
-        const listedTools = (token: string) =>
+        const listedTools = (token: string, direct = false) =>
           Effect.gen(function* () {
             const headers = {
+              ...(direct ? { "t3-direct-tools": "1" } : {}),
               accept: "application/json, text/event-stream",
               authorization: `Bearer ${token}`,
             };
@@ -1538,6 +1544,11 @@ it.effect(
 
         const parentTools = yield* listedTools(parentToken);
         const childTools = yield* listedTools(childToken);
+        expect(parentTools).not.toContain("ci_wait_for_run");
+        expect(yield* listedTools(parentToken, true)).toContain("ci_wait_for_run");
+        expect(yield* listedTools(childToken, true)).not.toContain("ci_wait_for_run");
+        expect(yield* listedTools(noForgeToken, true)).not.toContain("ci_wait_for_run");
+        expect(yield* listedTools(otherForgeToken, true)).not.toContain("ci_wait_for_run");
         expect(parentTools).toEqual(
           expect.arrayContaining([
             "link_pull_request",
@@ -1573,7 +1584,7 @@ it.effect("waits on a thread's unanswered forge lookup once, not once per MCP re
   Effect.scoped(
     Effect.gen(function* () {
       const lookupStarted = yield* Deferred.make<void>();
-      const firstAnswer = yield* Deferred.make<boolean>();
+      const firstAnswer = yield* Deferred.make<PullRequestService.ProjectForge>();
       let lookups = 0;
       const registryContext = yield* Layer.build(layerSessionRegistry);
       const registry = Context.get(registryContext, McpSessionRegistry.McpSessionRegistry);
@@ -1586,7 +1597,7 @@ it.effect("waits on a thread's unanswered forge lookup once, not once per MCP re
               ? Deferred.succeed(lookupStarted, undefined).pipe(
                   Effect.andThen(Deferred.await(firstAnswer)),
                 )
-              : Effect.succeed(false);
+              : Effect.succeed({ forge: false, workflowRunWait: false });
           }),
         ),
       );
@@ -1656,7 +1667,7 @@ it.effect("waits on a thread's unanswered forge lookup once, not once per MCP re
       expect(lookups).toBe(1);
 
       // Once the cached answer expires, a new lookup gets its own wait.
-      yield* Deferred.succeed(firstAnswer, true);
+      yield* Deferred.succeed(firstAnswer, { forge: true, workflowRunWait: false });
       yield* TestClock.adjust("1 millis");
       yield* TestClock.adjust("61 seconds");
       expect(yield* listTools).not.toContain("pull_request_read");

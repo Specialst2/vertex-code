@@ -66,6 +66,7 @@ const invocation = (
 ): McpInvocationContext.McpInvocationScope => ({
   environmentId: EnvironmentId.make("environment-1"),
   requestNamespace: "provider-session-1",
+  workflowRunWait: true,
   thread: {
     threadId: THREAD_ID,
     providerSessionId: "provider-session-1",
@@ -351,6 +352,38 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
 
 it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
   describe("pull request toolkit handlers", () => {
+    it.effect("waits only on request in the caller's project and caps the caller's deadline", () =>
+      Effect.gen(function* () {
+        const target = { repository: "acme/web", runId: 123, attempt: 1, headSha: "a".repeat(40) };
+        const calls: unknown[] = [];
+        const harness = yield* makeHarness({
+          pullRequests: {
+            waitForWorkflowRun: (input) => {
+              calls.push(input);
+              return Effect.succeed({
+                status: "completed",
+                conclusion: "success",
+                url: "https://github.com/acme/web/actions/runs/123/attempts/1",
+                detail: null,
+              });
+            },
+          },
+        });
+        yield* harness.call("list_thread_pull_requests", {});
+        yield* harness.call("ci_wait_for_run", target, ["preview"]).pipe(Effect.flip);
+        expect(calls).toEqual([]);
+        expect(
+          yield* harness.call("ci_wait_for_run", { ...target, timeoutSeconds: 42 }),
+        ).toMatchObject({ status: "completed", conclusion: "success" });
+        yield* harness.call("ci_wait_for_run", target);
+        expect(calls).toEqual([
+          { ...target, projectId: PROJECT_ID, timeoutSeconds: 42 },
+          { ...target, projectId: PROJECT_ID, timeoutSeconds: 600 },
+        ]);
+        expect(yield* Ref.get(harness.commands)).toEqual([]);
+      }),
+    );
+
     it.effect("refuses a credential without the pull-requests capability", () =>
       Effect.gen(function* () {
         const harness = yield* makeHarness();
@@ -1696,7 +1729,7 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
 
       describe("in a thread whose adapter shows the request to the person", () => {
         const UNCONFIRMED =
-          "T3 Code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
+          "Vertex Code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
         const QUESTION =
           "Push tools and run this repository's hook file .husky/pre-push (contents digest-1)?";
         /** The thread's requests, kept for an adapter that passes on what the person answered. */

@@ -158,6 +158,9 @@ import {
   type ProviderArtifactsInput,
   type ProviderCheckReference,
   type ProviderCheckRerun,
+  type ProviderRepositoryRef,
+  type ProviderWorkflowRunResult,
+  type ProviderWorkflowRunTarget,
   type ProviderListCursor,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
 
@@ -900,6 +903,9 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly applied: boolean;
     }) => Effect.Effect<void, GitHubPullRequestApiError>;
 
+    readonly waitForWorkflowRun: (
+      input: ProviderRepositoryRef & ProviderWorkflowRunTarget,
+    ) => Effect.Effect<ProviderWorkflowRunResult, GitHubPullRequestApiError>;
     readonly readCheckLogs: (input: {
       readonly host: string;
       readonly repository: string;
@@ -995,6 +1001,24 @@ export class GitHubPullRequestApi extends Context.Service<
 >()("@t3tools/source-control-github/server/GitHubPullRequestApi") {}
 
 const CHECK_LOG_MAX_BYTES = 16 * 1024 * 1024;
+const decodeWorkflowRun = decodeJsonResult(
+  Schema.Struct({
+    id: PositiveInt,
+    repository: Schema.Struct({ full_name: TrimmedNonEmptyString }),
+    head_sha: TrimmedNonEmptyString,
+    run_attempt: PositiveInt,
+    status: TrimmedNonEmptyString,
+    conclusion: Schema.NullOr(TrimmedNonEmptyString),
+  }),
+);
+const jobStep = Schema.Struct({ name: Schema.String, conclusion: Schema.NullOr(Schema.String) });
+const decodeWorkflowJobs = decodeJsonResult(
+  Schema.Struct({
+    jobs: Schema.Array(
+      Schema.Struct({ ...jobStep.fields, steps: Schema.optional(Schema.Array(jobStep)) }),
+    ),
+  }),
+);
 const NOT_A_JOB = "This check is not a GitHub Actions job, so GitHub cannot re-run it.";
 const decodeActionsJob = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Struct({ run_id: Schema.Number })),
@@ -1560,9 +1584,10 @@ export const make = Effect.gen(function* () {
   });
   const revalidatedRestRead = Effect.fn("GitHubPullRequestApi.revalidatedRestRead")(function* <A>(
     input: RestReadInput<A>,
+    credential?: GitHubRequestPolicy.GitHubHeldCredential,
   ) {
     const host = normalizeHost(input.host);
-    const { token, fingerprint } = yield* api.credential(host);
+    const { token, fingerprint } = credential ?? (yield* api.credential(host));
     const key = `${fingerprint}\0${host}\0${input.path}`;
     const previous = yield* Cache.get(validators, key);
     const response = yield* api
@@ -1589,6 +1614,87 @@ export const make = Effect.gen(function* () {
       ? Cache.set(validators, key, Option.some({ etag, body: response.body }))
       : Cache.invalidate(validators, key);
     return decoded;
+  });
+
+  const waitForWorkflowRun: GitHubPullRequestApi["Service"]["waitForWorkflowRun"] = Effect.fn(
+    "GitHubPullRequestApi.waitForWorkflowRun",
+  )(function* (input) {
+    const { host, cwd, repository, runId, attempt, headSha } = input;
+    const path = `repos/${repository}/actions/runs/${runId}`;
+    const unresolved = (detail: string): ProviderWorkflowRunResult => ({
+      status: "unresolved",
+      conclusion: null,
+      detail,
+    });
+    let onTimeout: ProviderWorkflowRunResult = unresolved(
+      "Timed out waiting for this workflow attempt.",
+    );
+    const poll = Effect.gen(function* () {
+      const credential = yield* api.credential(host);
+      while (true) {
+        const run = yield* revalidatedRestRead(
+          {
+            host,
+            cwd,
+            operation: "waitForWorkflowRun",
+            path,
+            decode: decodeWorkflowRun,
+          },
+          credential,
+        );
+        if (
+          run.repository.full_name.toLowerCase() !== repository.toLowerCase() ||
+          run.id !== runId ||
+          run.head_sha.toLowerCase() !== headSha.toLowerCase() ||
+          run.run_attempt !== attempt
+        ) {
+          return unresolved(
+            "The repository, run, commit or attempt changed. This wait was superseded.",
+          );
+        }
+        if (run.status === "completed") {
+          if (run.conclusion === null) return unresolved("GitHub returned no conclusion.");
+          if (run.conclusion !== "failure")
+            return { status: "completed" as const, conclusion: run.conclusion, detail: null };
+          onTimeout = {
+            status: "completed",
+            conclusion: run.conclusion,
+            detail: "Timed out reading failed jobs.",
+          };
+          const detail = yield* revalidatedRestRead(
+            {
+              host,
+              cwd,
+              operation: "readWorkflowJobs",
+              path: `${path}/attempts/${attempt}/jobs?per_page=100`,
+              decode: decodeWorkflowJobs,
+            },
+            credential,
+          ).pipe(
+            Effect.match({
+              onFailure: () => "Could not read the failed jobs for this attempt.",
+              onSuccess: ({ jobs }) => {
+                const job = jobs.find((job) => job.conclusion === "failure");
+                const step = job?.steps?.find((step) => step.conclusion === "failure");
+                return job === undefined
+                  ? "No failed job was reported on the first page."
+                  : step === undefined
+                    ? job.name
+                    : `${job.name}: ${step.name}`;
+              },
+            }),
+          );
+          return { status: "completed" as const, conclusion: run.conclusion, detail };
+        }
+        yield* Effect.sleep("15 seconds");
+      }
+    });
+    return yield* poll.pipe(
+      Effect.timeoutOrElse({
+        duration: Duration.seconds(input.timeoutSeconds),
+        orElse: () => Effect.succeed(onTimeout),
+      }),
+    );
   });
 
   const diffFilesPage = (input: {
@@ -2505,6 +2611,7 @@ export const make = Effect.gen(function* () {
       },
     ),
     listWorkflowRunsRequiringApproval,
+    waitForWorkflowRun,
     listUnfinishedWorkflowRuns: Effect.fn("GitHubPullRequestApi.listUnfinishedWorkflowRuns")(
       function (input) {
         const { owner, name } = parseRepositorySelector(input.repository);

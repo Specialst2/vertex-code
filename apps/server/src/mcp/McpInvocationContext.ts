@@ -182,6 +182,8 @@ export interface McpInvocationScope {
   readonly origin?: string | undefined;
   /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
   readonly forge?: boolean;
+  /** The thread's forge supports direct, bounded workflow waits. */
+  readonly workflowRunWait?: boolean;
   /** Set from `t3-tool-exposure` when an ACP client defers optional Vertex MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -291,6 +293,17 @@ export const hiddenWithoutForge = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.forge !== false;
+};
+
+export const hiddenWithoutWorkflowRunWait = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return (
+    scope?.workflowRunWait === true &&
+    scope.thread !== undefined &&
+    scope.thread.subagent !== true &&
+    scope.capabilities.has("pull-requests")
+  );
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"

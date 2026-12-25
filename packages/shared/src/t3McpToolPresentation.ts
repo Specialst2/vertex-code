@@ -90,6 +90,7 @@ export type T3McpToolSummaryAction =
   | "merge-pr"
   | "review-pr"
   | "ci-logs"
+  | "ci-wait"
   | "ci-rerun"
   | "browser"
   | "device"
@@ -220,6 +221,11 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "pull-request",
   ),
   ci_logs: tool(["Read", "Reading", "Read", "CI logs"], "ci-logs", "pull-request"),
+  ci_wait_for_run: tool(
+    ["Wait", "Waiting", "Waited", "for GitHub Actions"],
+    "ci-wait",
+    "pull-request",
+  ),
   ci_rerun: tool(["Re-run", "Re-running", "Re-ran", "CI"], "ci-rerun", "pull-request"),
   pull_request_merge: tool(
     ["Merge", "Merging", "Merged", "a pull request"],

@@ -242,6 +242,64 @@ function makeService(input: Parameters<typeof makePullRequestServiceHarness>[0])
 }
 
 it.effect(
+  "uses only the project's workflow connection and reports lost access without retrying",
+  () =>
+    Effect.gen(function* () {
+      const calls: string[] = [];
+      const service = yield* makeService({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/web", repository: "acme/web" }),
+          project({ id: "p2", title: "api", workspaceRoot: "/api", repository: "acme/api" }),
+        ],
+        providers: [
+          fakePullRequestProvider("github", {
+            waitForWorkflowRun: (input) =>
+              Effect.gen(function* () {
+                calls.push(`${input.cwd} ${input.host}/${input.repository}`);
+                assert.isFalse(yield* SourceControlRateLimit.Interactive);
+                return yield* new PullRequestProviderError({
+                  provider: SourceControlProviderKind.make("github"),
+                  operation: "waitForWorkflowRun",
+                  reason: "forbidden",
+                  detail: "Access denied",
+                });
+              }),
+          }),
+        ],
+      });
+      const input = {
+        projectId: ProjectId.make("p1"),
+        repository: "acme/web",
+        runId: 123,
+        attempt: 2,
+        headSha: "a".repeat(40),
+        timeoutSeconds: 10,
+      };
+      assert.isTrue((yield* service.projectForge(input.projectId)).workflowRunWait);
+      expect(calls).toEqual([]);
+      expect(yield* service.waitForWorkflowRun({ ...input, repository: "acme/api" })).toMatchObject(
+        {
+          status: "unresolved",
+          url: null,
+          conclusion: null,
+        },
+      );
+      expect(calls).toEqual([]);
+      expect(
+        yield* service
+          .waitForWorkflowRun(input)
+          .pipe(Effect.provideService(SourceControlRateLimit.Interactive, true)),
+      ).toEqual({
+        status: "unresolved",
+        url: "https://github.com/acme/web/actions/runs/123/attempts/2",
+        conclusion: null,
+        detail: "Access denied",
+      });
+      expect(calls).toEqual(["/web github.com/acme/web"]);
+    }),
+);
+
+it.effect(
   "lists and reads pull requests of every repository a multi-repository project tracks",
   () =>
     Effect.gen(function* () {
@@ -375,8 +433,8 @@ it.effect("lists GitHub Enterprise PRs for a stored unknown repository after hos
       [["code.example.test", 42]],
     );
     // Agents get the forge tools only where the host is one T3 reads.
-    assert.isTrue(yield* service.servesProject("p1" as ProjectId));
-    assert.isFalse(yield* service.servesProject("p2" as ProjectId));
+    assert.isTrue((yield* service.projectForge("p1" as ProjectId)).forge);
+    assert.isFalse((yield* service.projectForge("p2" as ProjectId)).forge);
     // ...and those tools build PR URLs through the same refined forge.
     const target = yield* resolveTarget(
       { repository: "team/project", number: 42 },

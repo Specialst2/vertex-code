@@ -12,7 +12,7 @@ const AGENT_FEEDBACK_INSTRUCTIONS = {
 /** Session-invariant; harnesses with a native system-prompt append can carry it once per session. */
 export const PULL_REQUEST_LINKING_INSTRUCTIONS = `<pull_request_linking>
 Immediately link each PR you create, take over or push to via link_pull_request or link_pull_requests (full URLs, all stack layers). Only pull_request_create auto-links. Report failures. Skip read-only, review-only and background mentions. Use listed pull_request_* tools, ci_logs and ci_rerun instead of forge CLIs unless asked.
-When asked to monitor or requested work awaits checks or reviews (even after unwatch), finish branch updates and pushes, call watch_pull_request and end the turn. Otherwise act now or hand back. Links and watches survive pushes. Never wait via sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback unwatch watched PRs via unwatch_pull_request. Children never watch even if asked. Their final PR line must be "PR <full URL>, head <SHA>, checks and reviews <state>".
+When asked to monitor a PR or requested PR work awaits checks or reviews (even after unwatch), finish branch updates and pushes, call watch_pull_request and end the turn. Otherwise act now or hand back. Links and watches survive pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback unwatch watched PRs via unwatch_pull_request. Children never watch even if asked. Their final PR line must be "PR <full URL>, head <SHA>, checks and reviews <state>".
 Use link_issue if available for issues you take on or file even via CLI. Skip read-only issues.
 </pull_request_linking>`;
 

@@ -819,6 +819,8 @@ export const make = Effect.gen(function* () {
         })
         .pipe(Effect.mapError(fail("runAction"))),
 
+    waitForWorkflowRun: (input) =>
+      cli.waitForWorkflowRun(input).pipe(Effect.mapError(fail("waitForWorkflowRun"))),
     getCheckLogs: (input) => cli.readCheckLogs(input).pipe(Effect.mapError(fail("getCheckLogs"))),
     rerunChecks: (input) => cli.rerunChecks(input).pipe(Effect.mapError(fail("rerunChecks"))),
 
@@ -944,6 +946,7 @@ export const make = Effect.gen(function* () {
     searchRepositoryReferences: inRepository(provider.searchRepositoryReferences),
     setLabels: inRepository(provider.setLabels),
     runAction: inRepository(provider.runAction),
+    waitForWorkflowRun: inRepository(provider.waitForWorkflowRun),
     getCheckLogs: inRepository(provider.getCheckLogs),
     rerunChecks: inRepository(provider.rerunChecks),
     updateChangeRequest: inRepository(provider.updateChangeRequest),

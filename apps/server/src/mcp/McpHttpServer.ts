@@ -378,20 +378,20 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const forgeOfThread = yield* Cache.make({
     capacity: 1_000,
     timeToLive: Duration.minutes(1),
-    lookup: (threadId: ThreadId): Effect.Effect<boolean | undefined> =>
+    lookup: (threadId: ThreadId): Effect.Effect<PullRequestService.ProjectForge | undefined> =>
       Option.isNone(pullRequests) || Option.isNone(projections)
         ? Effect.undefined
         : projections.value.getThreadShell(threadId).pipe(
             Effect.flatMap((thread) =>
               thread === null
                 ? Effect.undefined
-                : pullRequests.value.servesProject(thread.projectId),
+                : pullRequests.value.projectForge(thread.projectId),
             ),
             Effect.orElseSucceed(() => undefined),
           ),
   });
   interface InFlightForgeLookup {
-    readonly result: Deferred.Deferred<boolean | undefined>;
+    readonly result: Deferred.Deferred<PullRequestService.ProjectForge | undefined>;
     readonly waitUntilNanos: bigint;
   }
   const inFlightForgeLookups = new Map<ThreadId, InFlightForgeLookup>();
@@ -409,7 +409,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         const existing = inFlightForgeLookups.get(threadId);
         if (existing !== undefined) return existing;
         const created: InFlightForgeLookup = {
-          result: Deferred.makeUnsafe<boolean | undefined>(),
+          result: Deferred.makeUnsafe<PullRequestService.ProjectForge | undefined>(),
           waitUntilNanos: clock.monotonicTimeNanosUnsafe() + FORGE_LOOKUP_WAIT_NANOS,
         };
         inFlightForgeLookups.set(threadId, created);
@@ -488,7 +488,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       workflows,
       threadGroups,
       origin,
-      ...(forge === undefined ? {} : { forge }),
+      ...(forge === undefined ? {} : { forge: forge.forge }),
+      workflowRunWait:
+        forge?.workflowRunWait === true && request.headers[MCP_DIRECT_TOOLS_HEADER]?.trim() === "1",
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
   });

@@ -772,6 +772,179 @@ it.effect(
 );
 
 layer("GitHubPullRequestApi.layer", (it) => {
+  const target = {
+    cwd: "/w",
+    host: "github.com",
+    repository: "acme/web",
+    headSha: "a".repeat(40),
+    runId: 123,
+    attempt: 1,
+    timeoutSeconds: 60,
+  };
+  const run = {
+    id: 123,
+    repository: { full_name: "Acme/Web" },
+    head_sha: target.headSha,
+    run_attempt: 1,
+    status: "in_progress",
+    conclusion: null,
+  };
+
+  it.effect("waits for one workflow attempt across unchanged reads and returns fresh success", () =>
+    Effect.gen(function* () {
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const path = "repos/acme/web/actions/runs/123";
+      mockedExecute
+        .mockReturnValueOnce(
+          Effect.succeed(output(encodeJson(run), false, false, { etag: "pending" })),
+        )
+        .mockReturnValueOnce(Effect.succeed(output("", false, false, {}, 304)))
+        .mockReturnValueOnce(Effect.succeed(output("", false, false, {}, 304)))
+        .mockReturnValueOnce(
+          Effect.succeed(
+            output(encodeJson({ ...run, status: "completed", conclusion: "success" })),
+          ),
+        );
+      const wait = yield* api.waitForWorkflowRun(target).pipe(Effect.forkChild);
+      yield* TestClock.adjust("46 seconds");
+      expect(yield* Fiber.join(wait)).toEqual({
+        status: "completed",
+        conclusion: "success",
+        detail: null,
+      });
+      expect(
+        mockedExecute.mock.calls.map(
+          ([call]) => call.kind === "rest" && [call.path, call.ifNoneMatch],
+        ),
+      ).toEqual([
+        [path, undefined],
+        [path, "pending"],
+        [path, "pending"],
+        [path, "pending"],
+      ]);
+      expect(mockedCredential).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  it.effect("reports a failed workflow's failed job and step from the same attempt", () =>
+    Effect.gen(function* () {
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      mockedExecute
+        .mockReturnValueOnce(
+          Effect.succeed(
+            output(encodeJson({ ...run, status: "completed", conclusion: "failure" })),
+          ),
+        )
+        .mockReturnValueOnce(
+          Effect.succeed(
+            output(
+              encodeJson({
+                jobs: [
+                  {
+                    name: "Build",
+                    conclusion: "failure",
+                    steps: [{ name: "Compile", conclusion: "failure" }],
+                  },
+                ],
+              }),
+            ),
+          ),
+        );
+      expect(yield* api.waitForWorkflowRun(target)).toEqual({
+        status: "completed",
+        conclusion: "failure",
+        detail: "Build: Compile",
+      });
+      expect(mockedExecute.mock.calls[1]?.[0]).toMatchObject({
+        path: "repos/acme/web/actions/runs/123/attempts/1/jobs?per_page=100",
+      });
+    }),
+  );
+
+  it.effect("keeps a confirmed workflow failure if its job details time out", () =>
+    Effect.gen(function* () {
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      mockedExecute
+        .mockReturnValueOnce(
+          Effect.succeed(
+            output(encodeJson({ ...run, status: "completed", conclusion: "failure" })),
+          ),
+        )
+        .mockReturnValueOnce(Effect.never);
+      const wait = yield* api.waitForWorkflowRun(target).pipe(Effect.forkChild);
+      yield* TestClock.adjust("60 seconds");
+      expect(yield* Fiber.join(wait)).toMatchObject({
+        status: "completed",
+        conclusion: "failure",
+        detail: expect.stringContaining("Timed out"),
+      });
+    }),
+  );
+
+  it.effect("stops a pending workflow immediately on access loss without switching accounts", () =>
+    Effect.gen(function* () {
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      mockedExecute
+        .mockReturnValueOnce(Effect.succeed(output(encodeJson(run))))
+        .mockReturnValueOnce(
+          Effect.fail(
+            new GitHubRequestPolicy.GitHubApiAuthenticationError({
+              host: target.host,
+              operation: "waitForWorkflowRun",
+            }),
+          ),
+        );
+      const wait = yield* api.waitForWorkflowRun(target).pipe(Effect.flip, Effect.forkChild);
+      yield* TestClock.adjust("1 minute");
+      expect(yield* Fiber.join(wait)).toMatchObject({ _tag: "GitHubApiAuthenticationError" });
+      expect(mockedExecute).toHaveBeenCalledTimes(2);
+      expect(mockedCredential).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  it.effect("rejects a superseded workflow or changed attempt even when it passed", () =>
+    Effect.gen(function* () {
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      for (const mismatch of [
+        { id: 124 },
+        { run_attempt: 2 },
+        { head_sha: "b".repeat(40) },
+        { repository: { full_name: "acme/other" } },
+      ]) {
+        mockedExecute.mockReturnValueOnce(
+          Effect.succeed(
+            output(encodeJson({ ...run, status: "completed", conclusion: "success", ...mismatch })),
+          ),
+        );
+        expect(yield* api.waitForWorkflowRun(target)).toMatchObject({
+          status: "unresolved",
+          conclusion: null,
+        });
+      }
+    }),
+  );
+
+  it.effect("ends a pending workflow wait at its deadline and cancels interrupted reads", () =>
+    Effect.gen(function* () {
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      mockedExecute.mockReturnValue(Effect.succeed(output(encodeJson(run))));
+      const wait = yield* api
+        .waitForWorkflowRun({ ...target, timeoutSeconds: 4 })
+        .pipe(Effect.forkChild);
+      yield* TestClock.adjust("4 seconds");
+      expect(yield* Fiber.join(wait)).toMatchObject({
+        status: "unresolved",
+        conclusion: null,
+        detail: expect.stringContaining("Timed out"),
+      });
+      const interrupted = yield* api.waitForWorkflowRun(target).pipe(Effect.forkChild);
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.interrupt(interrupted);
+      yield* TestClock.adjust("1 minute");
+      expect(mockedExecute).toHaveBeenCalledTimes(2);
+    }),
+  );
+
   it.effect("tails Actions job logs and re-runs a run's failed jobs together", () =>
     Effect.gen(function* () {
       const runOf: Record<string, number> = {

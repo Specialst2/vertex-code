@@ -59,7 +59,9 @@ export function buildCodexAdditionalContext(
     ),
     t3_code_runtime: {
       kind: "application",
-      value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
+      value:
+        buildRuntimeInstructions({ harness: "Codex", ...runtime }) +
+        "\nStandalone CI: status only unless asked to wait. For GitHub Actions prefer ci_wait_for_run once if listed, else a permitted bounded wait on the same connection. Report unresolved status, never assume success.",
     },
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
   };

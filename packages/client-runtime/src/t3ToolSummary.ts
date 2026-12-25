@@ -2604,6 +2604,12 @@ export function summarizeT3ToolCalls(
               );
       break;
     }
+    case "ci-wait": {
+      label = done
+        ? resolve(msg("Waited for GitHub Actions"))
+        : resolve(msg("Tried to wait for GitHub Actions"));
+      break;
+    }
     case "ci-logs": {
       const count = selected.length;
       label = done

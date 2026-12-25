@@ -968,6 +968,36 @@ export const RerunChecksResult = Schema.Struct({
 });
 export type RerunChecksResult = typeof RerunChecksResult.Type;
 
+const WaitForRunTool = Tool.make("ci_wait_for_run", {
+  description:
+    "Only when explicitly asked to wait for standalone GitHub Actions CI. Wait once for this project's owner/repo and exact run attempt. Default 600s.",
+  parameters: Schema.Struct({
+    repository: Schema.String.check(
+      Schema.isPattern(/^[A-Za-z0-9-]+\/(?!\.{1,2}$)[A-Za-z0-9._-]+$/),
+    ),
+    runId: PositiveInt,
+    attempt: PositiveInt,
+    headSha: Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{40}$/)),
+    timeoutSeconds: Schema.optional(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3600 })),
+    ),
+  }),
+  success: Schema.Struct({
+    status: Schema.Literals(["completed", "unresolved"]),
+    conclusion: Schema.NullOr(Schema.String),
+    detail: Schema.NullOr(Schema.String),
+    url: Schema.NullOr(Schema.String),
+  }),
+  failure: PullRequestToolError,
+  dependencies: forgeDependencies,
+})
+  .annotate(Tool.Title, "Wait for GitHub Actions")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutWorkflowRunWait);
+
 const CheckLogsTool = Tool.make("ci_logs", {
   description: "Read the tail of a PR's failing check logs, or one named check's.",
   parameters: Schema.Struct({
@@ -1024,6 +1054,7 @@ export const PullRequestsToolkit = Toolkit.make(
   RespondToPullRequestTool,
   ReviewPullRequestTool,
   MergePullRequestTool,
+  WaitForRunTool,
   CheckLogsTool,
   RerunChecksTool,
 );
