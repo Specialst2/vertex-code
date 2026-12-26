@@ -68,7 +68,15 @@ bool VertexStartUpdates(VertexUpdateListener listener) {
 }
 
 void VertexCheckUpdates(void) {
-    if ([NSThread isMainThread] && controller.updater.canCheckForUpdates) {
+    static bool checkQueued = false;
+    if (![NSThread isMainThread] || checkQueued || !controller) return;
+
+    // Showing Sparkle can synchronously send Electron a window blur event.
+    // Return from Koffi's alternate stack before AppKit calls back into V8.
+    checkQueued = true;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        checkQueued = false;
+        if (!controller.updater.canCheckForUpdates) return;
         [controller checkForUpdates:nil];
-    }
+    });
 }

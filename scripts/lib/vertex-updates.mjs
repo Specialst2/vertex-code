@@ -40,9 +40,26 @@ export function makeSigner(publicKey, seed) {
   };
 }
 
-// Test the Linux signer's output with the official macOS verifier on every package.
-// This disposable pair is unrelated to either of the real channel keys.
+// Check the native bridge and the Linux signer's output against the bundled Sparkle release.
 export function checkSparkleCompatibility(directory) {
+  const bridgeTest = join(directory, "test-bridge");
+  execFileSync("xcrun", [
+    "clang",
+    "-fobjc-arc",
+    "-framework",
+    "Cocoa",
+    "-F",
+    directory,
+    "-framework",
+    "Sparkle",
+    "-Wl,-rpath,@executable_path",
+    "-o",
+    bridgeTest,
+    "native/vertex-updater/VertexUpdater.test.m",
+  ]);
+  execFileSync(bridgeTest, { timeout: 10_000 });
+
+  // This disposable pair is unrelated to either of the real channel keys.
   const pair = generateKeyPairSync("ed25519");
   const key = pair.publicKey.export({ format: "jwk" });
   const secret = pair.privateKey.export({ format: "jwk" });
