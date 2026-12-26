@@ -198,7 +198,24 @@ jobs:
     env:
       VERTEX_RELEASE_PLATFORM: windows
     steps: &publish-steps
-      - *checkout
+      # Fetch the signer and its inputs directly from the triggering commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /apps/desktop/package.json
+            /packages/shared/package.json
+            /packages/shared/src/vertexProduct.ts
+            /packages/shared/src/vertexUpdates.ts
+            /scripts/vertex-release.mjs
+            /scripts/lib/vertex-updates.mjs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          persist-credentials: false
       - *node
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: env.VERTEX_RELEASE_PLATFORM != 'windows'
