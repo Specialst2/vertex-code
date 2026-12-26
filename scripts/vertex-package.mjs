@@ -48,12 +48,44 @@ if (
 ) {
   throw Error("Client and package identities differ. Rebuild the selected app.");
 }
-const copy = (from, to) =>
+// Both loaders select native binaries by the host's platform and architecture.
+// Filter at the source so foreign binaries never enter staging, signing or compression.
+function copy(from, to, name) {
+  const targets = new Map();
+  let duplicate;
+  if (labs && name === "onnxruntime-node") {
+    const root = join(from, "bin", "napi-v6");
+    const platform = join(root, process.platform);
+    const target = join(platform, process.arch);
+    if (!existsSync(join(target, "onnxruntime_binding.node"))) throw Error("Missing ONNX binding");
+    targets.set(root, process.platform);
+    targets.set(platform, process.arch);
+    if (!windows) {
+      // The binding loads libonnxruntime.1.dylib. Keep it and omit its identical versioned copy.
+      const library = join(target, "libonnxruntime.1.dylib");
+      const versioned = join(target, `libonnxruntime.${manifest(from).version}.dylib`);
+      if (
+        existsSync(versioned) &&
+        realpathSync(library) === library &&
+        readFileSync(library).equals(readFileSync(versioned))
+      ) {
+        duplicate = versioned;
+      }
+    }
+  } else if (labs && name === "node-pty") {
+    targets.set(join(from, "prebuilds"), `${process.platform}-${process.arch}`);
+  }
   cpSync(from, to, {
     recursive: true,
     verbatimSymlinks: true,
-    filter: (path) => basename(path) !== "node_modules" && !path.endsWith(".map"),
+    filter(path) {
+      if (basename(path) === "node_modules" || path.endsWith(".map") || path === duplicate)
+        return false;
+      const target = targets.get(dirname(path));
+      return target === undefined || basename(path) === target;
+    },
   });
+}
 const seen = new Map();
 // Resolve the exact installed versions from the lockfile, including native optional packages.
 function add(name, from, parent, optional = false) {
@@ -70,7 +102,7 @@ function add(name, from, parent, optional = false) {
   const dest = seen.has(top) && seen.get(top) !== source ? join(parent, "node_modules", name) : top;
   if (seen.get(dest) === source) return;
   seen.set(dest, source);
-  copy(source, dest);
+  copy(source, dest, name);
   const pkg = manifest(source);
   for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
     add(dep, source, dest, Boolean(pkg.optionalDependencies?.[dep]));

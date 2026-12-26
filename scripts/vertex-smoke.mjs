@@ -100,6 +100,7 @@ try {
       'const load = require("node:module").createRequire(process.argv[1]); for (const name of process.argv.slice(2)) load(name);',
       join(app, "apps/server/dist/bin.mjs"),
       ...startupModules,
+      ...(product.stage === "Labs" ? ["onnxruntime-node"] : []),
     ],
     {
       cwd: home,

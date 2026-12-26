@@ -40,13 +40,8 @@ jobs:
           node-version: 26.14.0
           package-manager-cache: false
       - &pnpm
+        # Restoring the expanded pnpm store took longer than a fresh frozen install.
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          cache: ${{ github.event_name == 'push' }}
-          cache_dependency_path: |
-            package.json
-            pnpm-lock.yaml
-            pnpm-workspace.yaml
       - &cache-electron
         name: Cache Electron and electron-builder downloads
         if: github.event_name == 'push'
@@ -59,8 +54,7 @@ jobs:
             ~/Library/Caches/electron-builder
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
-      - &install
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - run: npm run check
       - &test-updates
         name: Test update channels and policy
@@ -85,11 +79,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - *pnpm
       - *cache-electron
-      - *install
-      - *test-updates
-      - run: npm test -- src/orchestration-v2/Adapters/VertexStudio.test.ts
-        working-directory: apps/server
-      - run: node --test scripts/vertex-windows.test.mjs
       - &labs-package
         name: Configure Labs packaging
         if: github.event_name == 'push'
@@ -101,6 +90,8 @@ jobs:
           echo "T3CODE_WEB_SOURCEMAP=0" >> "$GITHUB_ENV"
           if [[ "$RUNNER_OS" == Windows ]]; then
             echo "ELECTRON_BUILDER_COMPRESSION_LEVEL=3" >> "$GITHUB_ENV"
+          else
+            echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
           fi
       - &cache-native
         name: Cache native build dependencies
@@ -114,6 +105,29 @@ jobs:
             !src-tauri/target/release/build/vertex-studio
             native/resource-monitor/target/release/build/*
             !native/resource-monitor/target/release/build/t3-resource-monitor
+      - &install-stable
+        if: github.event_name == 'workflow_dispatch'
+        run: pnpm install --frozen-lockfile
+      - &install-labs
+        name: Install dependencies and compile native helpers
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          # These helpers need no JS dependencies. The normal packaging commands
+          # recheck freshness before consuming them.
+          (npm run build:studio && npm run build:resource-monitor) &
+          native=$!
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            node apps/desktop/scripts/build-apple-speech.mjs &
+            speech=$!
+          fi
+          pnpm install --frozen-lockfile
+          wait "$native"
+          if [[ "$RUNNER_OS" == macOS ]]; then wait "$speech"; fi
+      - *test-updates
+      - run: npm test -- src/orchestration-v2/Adapters/VertexStudio.test.ts
+        working-directory: apps/server
+      - run: node --test scripts/vertex-windows.test.mjs
       - run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
         env:
           NODE_OPTIONS: --max-old-space-size=5120
@@ -155,9 +169,10 @@ jobs:
       - *prepare
       - *pnpm
       - *cache-electron
-      - *install
       - *labs-package
       - *cache-native
+      - *install-stable
+      - *install-labs
       - run: npm run ${{ github.event_name == 'push' && 'desktop:labs' || 'desktop:build' }}
         env:
           # Build the macOS 26 speech helper with the matching SDK.
