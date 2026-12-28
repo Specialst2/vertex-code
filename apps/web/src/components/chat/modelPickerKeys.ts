@@ -1,5 +1,10 @@
 import type { ProviderInstanceId } from "@t3tools/contracts";
 
+export type ModelPickerScope =
+  | { readonly kind: "all" }
+  | { readonly kind: "favorites" }
+  | { readonly kind: "provider"; readonly instanceId: ProviderInstanceId };
+
 const MODEL_KEY_PREFIX = "model:";
 const LEGACY_SECTION_KEY_PREFIX = "legacy-models:";
 const SUB_PROVIDER_SECTION_KEY_PREFIX = "sub-provider:";

@@ -1,9 +1,10 @@
 import { Toolbar } from "@base-ui/react/toolbar";
-import { type ProviderInstanceId } from "@t3tools/contracts";
-import { memo, type Dispatch, type SetStateAction, useLayoutEffect, useRef, useState } from "react";
-import { msg, T, useMessages } from "gt-react";
-import { PlusIcon, StarIcon } from "lucide-react";
+import type { ProviderInstanceId } from "@t3tools/contracts";
+import { memo, type ReactNode } from "react";
+import { msg, useMessages } from "gt-react";
+import { LayoutGridIcon, PlusIcon, StarIcon } from "lucide-react";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import type { ModelPickerScope } from "./modelPickerKeys";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "../../i18n/messages";
@@ -44,109 +45,73 @@ function describeUnavailableInstance(
   );
 }
 
-const PICKER_TOOLTIP_SIDE = "left" as const;
-const PICKER_TOOLTIP_SIDE_OFFSET = 8;
-const RAIL_BUTTON_CLASS_NAME =
-  "relative isolate flex w-full cursor-pointer aspect-square items-center justify-center rounded-md transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none";
-
-const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
-  entry: ProviderInstanceEntry;
-  instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
-  badgeText: string | undefined;
-  selected: boolean;
-  hovered: boolean;
-  disabledInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
-  selectableUnavailableInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
-  getDisabledInstanceTooltip: ((entry: ProviderInstanceEntry) => string) | undefined;
-  messageResolver: MessageResolver;
-  onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
-  setHoveredInstanceId: Dispatch<SetStateAction<ProviderInstanceId | null>>;
+function SidebarButton(props: {
+  label: string;
+  children: ReactNode;
+  onClick: () => void;
+  selected?: boolean;
+  disabled?: boolean;
+  tooltip?: string;
+  provider?: string;
+  accentColor?: string | undefined;
 }) {
-  const isUnavailable = !isProviderInstancePickerReady(props.entry);
-  const isContextDisabled = props.disabledInstanceIds?.has(props.entry.instanceId) ?? false;
-  const unavailableSelectionIsReachable =
-    props.selectableUnavailableInstanceIds?.has(props.entry.instanceId) ?? false;
-  const isDisabled = (isUnavailable && !unavailableSelectionIsReachable) || isContextDisabled;
-  const showInstanceBadge = shouldShowInstanceBadge(props.entry, props.instanceEntries);
-  const tooltip = isUnavailable
-    ? describeUnavailableInstance(props.entry, props.messageResolver)
-    : isContextDisabled
-      ? (props.getDisabledInstanceTooltip?.(props.entry) ?? props.entry.displayName)
-      : props.entry.displayName;
-
+  const tooltip = props.tooltip ?? props.label;
   const button = (
     <Toolbar.Button
-      className={cn(
-        RAIL_BUTTON_CLASS_NAME,
-        isDisabled && "opacity-50 cursor-not-allowed hover:bg-transparent",
-      )}
-      data-provider-accent-color={props.entry.accentColor}
-      onClick={() => !isDisabled && props.onSelectInstance(props.entry.instanceId)}
-      onMouseEnter={() => props.setHoveredInstanceId(props.entry.instanceId)}
-      onMouseLeave={() =>
-        props.setHoveredInstanceId((current) =>
-          current === props.entry.instanceId ? null : current,
-        )
-      }
-      onFocus={() => props.setHoveredInstanceId(props.entry.instanceId)}
-      onBlur={() =>
-        props.setHoveredInstanceId((current) =>
-          current === props.entry.instanceId ? null : current,
-        )
-      }
-      disabled={isDisabled}
-      focusableWhenDisabled={!isDisabled}
-      aria-pressed={props.selected}
       type="button"
-      aria-label={isUnavailable || isContextDisabled ? tooltip : props.entry.displayName}
+      className={cn(
+        "relative flex h-9 w-full items-center justify-center gap-1.5 rounded-md text-left text-xs transition-colors sm:justify-start sm:pr-2 sm:pl-1.5",
+        "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        "aria-pressed:bg-primary/10 aria-pressed:font-medium aria-pressed:text-foreground",
+        props.selected === undefined && "text-muted-foreground hover:text-foreground",
+        props.disabled ? "pointer-events-none opacity-50" : "cursor-pointer hover:bg-foreground/8",
+      )}
+      data-provider-accent-color={props.accentColor}
+      onClick={props.disabled ? undefined : props.onClick}
+      disabled={props.disabled}
+      focusableWhenDisabled={!props.disabled}
+      aria-pressed={props.selected}
+      aria-label={tooltip}
     >
-      <ProviderInstanceIcon
-        driverKind={props.entry.driverKind}
-        displayName={props.entry.displayName}
-        accentColor={props.entry.accentColor}
-        acpRegistryAgentId={props.entry.acpRegistryAgentId}
-        acpRegistryIconUrl={props.entry.acpRegistryIconUrl}
-        showBadge={showInstanceBadge}
-        badgeText={props.badgeText}
-        className="size-6 z-30"
-        iconClassName="size-5"
-        indicatorBackground={
-          props.hovered && !isDisabled
-            ? "var(--muted)"
-            : props.selected
-              ? "var(--background)"
-              : "color-mix(in oklab, var(--muted) 30%, transparent)"
-        }
-      />
+      <span className="flex size-6 shrink-0 items-center justify-center">{props.children}</span>
+      <span className="hidden truncate sm:block" dir="auto">
+        {props.label}
+      </span>
+      {props.selected && (
+        <span
+          data-model-picker-selected-indicator="true"
+          aria-hidden
+          className="absolute right-0 h-5 w-0.75 rounded-full bg-primary forced-colors:bg-[Highlight]"
+        />
+      )}
     </Toolbar.Button>
   );
-
-  const trigger = isDisabled ? <span className="relative block w-full">{button}</span> : button;
+  const trigger = props.disabled ? (
+    <span className="block cursor-not-allowed">{button}</span>
+  ) : (
+    button
+  );
 
   return (
-    <div className="relative w-full" data-model-picker-provider={props.entry.instanceId}>
+    <div className="w-full shrink-0" data-model-picker-provider={props.provider}>
       <Tooltip>
         <TooltipTrigger render={trigger} />
-        <TooltipPopup
-          side={PICKER_TOOLTIP_SIDE}
-          sideOffset={PICKER_TOOLTIP_SIDE_OFFSET}
-          align="center"
-        >
+        <TooltipPopup side="left" sideOffset={8}>
           {tooltip}
         </TooltipPopup>
       </Tooltip>
     </div>
   );
-});
+}
 
 export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
-  selectedInstanceId: ProviderInstanceId | "favorites";
-  onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
+  scope: ModelPickerScope;
+  onSelectScope: (scope: ModelPickerScope) => void;
   onFocusSearch: () => void;
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   /** Resolved over the picker's full instance list, so the rail matches the rows and trigger. */
   badgeTextByInstanceId: ReadonlyMap<ProviderInstanceId, string>;
-  showFavorites?: boolean;
+  showAll: boolean;
   disabledInstanceIds?: ReadonlySet<ProviderInstanceId>;
   selectableUnavailableInstanceIds?: ReadonlySet<ProviderInstanceId>;
   getDisabledInstanceTooltip?: (entry: ProviderInstanceEntry) => string;
@@ -154,34 +119,10 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   onAddProvider?: () => void;
 }) {
   const m = useMessages();
-  const showFavorites = props.showFavorites ?? true;
-  const [hoveredInstanceId, setHoveredInstanceId] = useState<ProviderInstanceId | null>(null);
-  const sidebarContentRef = useRef<HTMLDivElement>(null);
-  const [selectedIndicatorTop, setSelectedIndicatorTop] = useState<number | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the selected provider item's DOM offset to position the selection indicator
-  useLayoutEffect(() => {
-    const content = sidebarContentRef.current;
-    if (!content) {
-      return;
-    }
-    const selectedItem = Array.from(
-      content.querySelectorAll<HTMLElement>("[data-model-picker-provider]"),
-    ).find((item) => item.dataset.modelPickerProvider === props.selectedInstanceId);
-    if (!selectedItem) {
-      setSelectedIndicatorTop(null);
-      return;
-    }
-    setSelectedIndicatorTop(selectedItem.offsetTop + selectedItem.offsetHeight / 2 - 10);
-  }, [
-    // Adding, removing or reordering providers moves the selected item, so the indicator re-measures.
-    props.instanceEntries,
-    props.selectedInstanceId,
-    showFavorites,
-  ]);
 
   return (
     <Toolbar.Root
-      className="flex w-11 shrink-0 flex-col overflow-hidden bg-muted/30"
+      className="flex w-11 shrink-0 flex-col overflow-hidden bg-muted/30 sm:w-35"
       data-model-picker-sidebar="true"
       aria-label={m(msg("Providers"))}
       orientation="vertical"
@@ -190,95 +131,76 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         if (event.key === "ArrowRight") {
           event.preventDefault();
           props.onFocusSearch();
-          return;
         }
       }}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div ref={sidebarContentRef} className="relative flex min-h-full flex-col gap-1 p-1">
-          {selectedIndicatorTop !== null ? (
-            <div
-              data-model-picker-selected-indicator="true"
-              className="pointer-events-none absolute right-1 z-10 h-5 w-0.75 rounded-full bg-primary transition-[top] duration-200 ease-out forced-colors:bg-[Highlight] motion-reduce:transition-none"
-              style={{ top: selectedIndicatorTop }}
-            />
-          ) : null}
-          {showFavorites ? (
-            <>
-              <div className="relative w-full" data-model-picker-provider="favorites">
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Toolbar.Button
-                        className={RAIL_BUTTON_CLASS_NAME}
-                        onClick={() => props.onSelectInstance("favorites")}
-                        type="button"
-                        aria-label={m(msg("Favorites"))}
-                        aria-pressed={props.selectedInstanceId === "favorites"}
-                      >
-                        <StarIcon className="size-5 fill-current shrink-0" aria-hidden />
-                      </Toolbar.Button>
-                    }
-                  />
-                  <TooltipPopup
-                    side={PICKER_TOOLTIP_SIDE}
-                    sideOffset={PICKER_TOOLTIP_SIDE_OFFSET}
-                    align="center"
-                  >
-                    <T>Favorites</T>
-                  </TooltipPopup>
-                </Tooltip>
-              </div>
-              <div className="border-b border-border/70" aria-hidden="true" />
-            </>
-          ) : null}
+      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {props.showAll && (
+          <SidebarButton
+            provider="all"
+            label={m(msg("All models"))}
+            selected={props.scope.kind === "all"}
+            onClick={() => props.onSelectScope({ kind: "all" })}
+          >
+            <LayoutGridIcon className="size-4.5" aria-hidden />
+          </SidebarButton>
+        )}
+        <SidebarButton
+          provider="favorites"
+          label={m(msg("Favorites"))}
+          selected={props.scope.kind === "favorites"}
+          onClick={() => props.onSelectScope({ kind: "favorites" })}
+        >
+          <StarIcon className="size-4.5 fill-current" aria-hidden />
+        </SidebarButton>
+        {props.instanceEntries.length > 0 && (
+          <div className="mx-1 my-0.5 border-b border-border/70" aria-hidden />
+        )}
+        {props.instanceEntries.map((entry) => {
+          const { instanceId } = entry;
+          const unavailable = !isProviderInstancePickerReady(entry);
+          const locked = props.disabledInstanceIds?.has(instanceId) ?? false;
+          const disabled =
+            locked || (unavailable && !props.selectableUnavailableInstanceIds?.has(instanceId));
+          const tooltip = unavailable
+            ? describeUnavailableInstance(entry, m)
+            : locked
+              ? (props.getDisabledInstanceTooltip?.(entry) ?? entry.displayName)
+              : entry.displayName;
 
-          {props.instanceEntries.map((entry) => (
-            <ModelPickerSidebarItem
-              key={entry.instanceId}
-              entry={entry}
-              instanceEntries={props.instanceEntries}
-              badgeText={props.badgeTextByInstanceId.get(entry.instanceId)}
-              selected={props.selectedInstanceId === entry.instanceId}
-              hovered={hoveredInstanceId === entry.instanceId}
-              disabledInstanceIds={props.disabledInstanceIds}
-              selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}
-              getDisabledInstanceTooltip={props.getDisabledInstanceTooltip}
-              messageResolver={m}
-              onSelectInstance={props.onSelectInstance}
-              setHoveredInstanceId={setHoveredInstanceId}
-            />
-          ))}
-        </div>
-      </div>
-      {props.onAddProvider ? (
-        <div className="shrink-0 p-1 pt-0">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Toolbar.Button
-                  className={cn(
-                    RAIL_BUTTON_CLASS_NAME,
-                    "text-muted-foreground hover:text-foreground focus-visible:text-foreground",
-                  )}
-                  onClick={props.onAddProvider}
-                  type="button"
-                  aria-label={m(msg("Add provider"))}
-                >
-                  <PlusIcon className="size-5 shrink-0" aria-hidden />
-                </Toolbar.Button>
-              }
-            />
-            <TooltipPopup
-              side={PICKER_TOOLTIP_SIDE}
-              sideOffset={PICKER_TOOLTIP_SIDE_OFFSET}
-              align="center"
+          return (
+            <SidebarButton
+              key={instanceId}
+              provider={instanceId}
+              label={entry.displayName}
+              accentColor={entry.accentColor}
+              tooltip={tooltip}
+              disabled={disabled}
+              selected={props.scope.kind === "provider" && props.scope.instanceId === instanceId}
+              onClick={() => props.onSelectScope({ kind: "provider", instanceId })}
             >
-              <T>Add provider</T>
-            </TooltipPopup>
-          </Tooltip>
+              <ProviderInstanceIcon
+                driverKind={entry.driverKind}
+                displayName={entry.displayName}
+                accentColor={entry.accentColor}
+                acpRegistryAgentId={entry.acpRegistryAgentId}
+                acpRegistryIconUrl={entry.acpRegistryIconUrl}
+                showBadge={shouldShowInstanceBadge(entry, props.instanceEntries)}
+                badgeText={props.badgeTextByInstanceId.get(instanceId)}
+                className="size-6"
+                iconClassName="size-5"
+              />
+            </SidebarButton>
+          );
+        })}
+      </div>
+      {props.onAddProvider && (
+        <div className="shrink-0 border-t border-border/70 p-1">
+          <SidebarButton label={m(msg("Add provider"))} onClick={props.onAddProvider}>
+            <PlusIcon className="size-4.5" aria-hidden />
+          </SidebarButton>
         </div>
-      ) : null}
+      )}
     </Toolbar.Root>
   );
 });
